@@ -408,11 +408,14 @@ func TestTheTeamDeclaresItsOwnLabels(t *testing.T) {
 	if !strings.Contains(DefaultBrief, "{labels}") || strings.Contains(DefaultBrief, "priority:") || strings.Contains(DefaultBrief, "developer") {
 		t.Fatal("the built-in brief lists the team's labels and names no agent or label of a team")
 	}
-	if !strings.Contains(DefaultBrief, `Leave alone every issue and pull request that carries "`+LeaveLabel+`"`) || !strings.Contains(DefaultBrief, "put that label on it yourself") {
-		t.Fatal("the built-in brief tells every agent to leave alone what carries the leave label, and to put it on what the human tells it to leave alone")
+	if !strings.Contains(DefaultBrief, `"`+LeaveLabel+`" on an issue or pull request is the human asking the team to leave it alone`) ||
+		!strings.Contains(DefaultBrief, `"`+ApprovedLabel+`" on a pull request is the human's approval of it: only the human puts it there.`) {
+		t.Fatal("rota's brief says what the human's labels mean")
 	}
-	if !strings.Contains(DefaultBrief, `"`+ApprovedLabel+`" on a pull request is the human's approval of it: only the human puts it there. Never add or remove it.`) {
-		t.Fatal("the built-in brief tells every agent that only the human approves")
+	starter, _ := templates.ReadFile("templates/rules.md")
+	if rules := string(starter); !strings.Contains(rules, `Leave alone every issue and pull request that carries "`+LeaveLabel+`"`) || !strings.Contains(rules, "put that label on it yourself") ||
+		!strings.Contains(rules, `never add or remove "`+ApprovedLabel+`"`) {
+		t.Fatal("the starter rules tell every agent to leave alone what carries the leave label, to put it on what the human tells it to leave alone, and that only the human approves")
 	}
 	write(t, filepath.Join(root, "agents", "Leave-Alone.md"), "---\nenabled: true\n---\nx\n")
 	if _, err := Open(root, "rota.conf"); err == nil || !strings.Contains(err.Error(), "may not be named Leave-Alone") {
@@ -1421,16 +1424,19 @@ func TestInitCreatesTheTeamFolderAndNeverOverwrites(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	for _, want := range []string{"rota.conf", "brief.md", "agents", filepath.Join("secrets", "example.env"), "journal", "inbox", "reports"} {
+	for _, want := range []string{"rota.conf", "rules.md", "agents", filepath.Join("secrets", "example.env"), "journal", "inbox", "reports"} {
 		if _, err := os.Stat(filepath.Join(root, want)); err != nil {
 			t.Fatalf("init should create %s: %v", want, err)
 		}
 	}
+	if fileExists(filepath.Join(root, "brief.md")) {
+		t.Fatal("rota's brief stays rota's: no team folder holds a copy that a later rota would not change")
+	}
 	write(t, filepath.Join(root, "agents", "mine.md"), "---\nenabled: true\nweight: 9\n---\nmine\n")
-	write(t, filepath.Join(root, "brief.md"), "my brief\n")
+	write(t, filepath.Join(root, "rules.md"), "my rules\n")
 	captureStdout(t, func() { Init(root) })
-	if b, _ := os.ReadFile(filepath.Join(root, "brief.md")); string(b) != "my brief\n" {
-		t.Fatal("init overwrote an edited brief")
+	if b, _ := os.ReadFile(filepath.Join(root, "rules.md")); string(b) != "my rules\n" {
+		t.Fatal("init overwrote the team's edited rules")
 	}
 	appendFile(filepath.Join(root, "rota.conf"), "usage: off\n") // tests never touch the network
 	if st := status(t, root, ""); len(st.Agents) != 1 || st.Agents[0].Name != "mine" {
@@ -3038,9 +3044,20 @@ func TestACheckoutOfARepositoryNoLongerListedIsRemoved(t *testing.T) {
 			t.Fatalf("the journal says %q:\n%s", want, j)
 		}
 	}
-	job, _, _, _ := open(t, root).brief(open(t, root).Agent("dev"), open(t, root).schedule(time.Now(), nil, nil))
-	if !strings.Contains(job.Prompt, "Work only on the repositories checked out for you, listed above.") {
-		t.Fatal("the brief says to work only on the agent's repositories")
+	team := open(t, root)
+	job, _, _, _ := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil, nil))
+	if !strings.Contains(job.Prompt, "The team's rules, which the human keeps in "+filepath.Join(root, "rules.md")+":\nnone") {
+		t.Fatalf("a team without rules.md has none:\n%s", job.Prompt)
+	}
+	starter, _ := templates.ReadFile("templates/rules.md")
+	write(t, filepath.Join(root, "rules.md"), string(starter))
+	write(t, filepath.Join(root, "brief.md"), "an old brief of the team's own\n")
+	job, _, _, _ = team.brief(team.Agent("dev"), team.schedule(time.Now(), nil, nil))
+	if !strings.Contains(job.Prompt, "Work only on the repositories checked out for you, listed above.") || !strings.Contains(job.Prompt, `labels "rota", "rota:dev"`) {
+		t.Fatal("the team's rules go into the brief, their placeholders filled in: the starter's say to work only on the agent's repositories")
+	}
+	if strings.Contains(job.Prompt, "an old brief") || strings.Contains(job.Prompt, "{rules}") {
+		t.Fatal("rota's brief is the one every shift has: a team's old brief.md is no longer read")
 	}
 }
 
@@ -3077,7 +3094,7 @@ func TestAWorkFolderOverItsDiskCapIsFlagged(t *testing.T) {
 		t.Fatalf("the agent's next shift is told to free space first:\n%s", inboxText(team, "dev"))
 	}
 	job, _, _, err := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil, nil))
-	if err != nil || !strings.Contains(job.Prompt, "Disk: your work folder held 153.6 GB when your last shift ended (") || !strings.Contains(job.Prompt, "your cap is 100 GB. Over the cap") {
+	if err != nil || !strings.Contains(job.Prompt, "Disk: your work folder held 153.6 GB when your last shift ended (") || !strings.Contains(job.Prompt, "your cap is 100 GB.") {
 		t.Fatalf("the brief says what the folder held and the cap:\n%v %s", err, job.Prompt)
 	}
 	st := team.Status(time.Now())
@@ -3141,17 +3158,16 @@ func TestTheWorkFolderIsMeasuredWhenClaudeEnds(t *testing.T) {
 	}
 }
 
-// rota delete-branch deletes only the agent's own branch, once every pull request from it is
-// merged or closed, its tip is the head of one of them and no open pull request is based on it.
-func TestAnAgentDeletesOnlyItsOwnFinishedBranch(t *testing.T) {
+// rota delete-branch deletes the agent's own branch whenever it asks, unless an open pull
+// request comes from it or is based on it, and the shift's journal entry keeps how to put it back.
+func TestAnAgentDeletesItsOwnBranchAndTheJournalKeepsTheWayBack(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	gh := t.TempDir()
 	fakeGh(t, `d=`+gh+`; echo "$*" >> $d/log
 case "$*" in
-  "pr list -R o/app --head "*"--state open"*) b=${6//\//_}; cat $d/open-$b.json 2>/dev/null || echo '[]';;
-  "pr list -R o/app --head "*) b=${6//\//_}; cat $d/head-$b.json 2>/dev/null || echo '[]';;
+  "pr list -R o/app --head "*) b=${6//\//_}; cat $d/open-$b.json 2>/dev/null || echo '[]';;
   "pr list -R o/app --base "*) b=${6//\//_}; cat $d/base-$b.json 2>/dev/null || echo '[]';;
   "api -X DELETE "*) ;;
   "api "*) f=$d/tip-$(echo "$2" | tr / _).json; [ -f $f ] && cat $f || { echo 'Not Found (HTTP 404)' >&2; exit 1; };;
@@ -3164,39 +3180,38 @@ esac`)
 	if _, err := del("dev", "maintainer/x"); err == nil || !strings.Contains(err.Error(), "not yours") {
 		t.Fatalf("another agent's branch is refused: %v", err)
 	}
-	if _, err := del("dev", "dev/1-fix"); err == nil || !strings.Contains(err.Error(), "no pull request was opened from dev/1-fix") {
-		t.Fatalf("a branch without a pull request is kept: %v", err)
-	}
-	set("head-dev_1-fix.json", `[{"number":7,"state":"CLOSED","headRefOid":"aaa","isCrossRepository":true}]`)
-	if _, err := del("dev", "dev/1-fix"); err == nil || !strings.Contains(err.Error(), "no pull request was opened from dev/1-fix") {
-		t.Fatalf("a fork's pull request from a branch of the same name does not count: %v", err)
-	}
-	set("open-dev_1-fix.json", `[{"number":9,"state":"OPEN"}]`)
-	set("head-dev_1-fix.json", `[{"number":7,"state":"CLOSED","headRefOid":"aaa"}]`)
+	set("open-dev_1-fix.json", `[{"number":9,"isCrossRepository":false}]`)
 	if _, err := del("dev", "dev/1-fix"); err == nil || !strings.Contains(err.Error(), "o/app#9, from dev/1-fix, is still open") {
-		t.Fatalf("a branch with an open pull request is kept, though the history leaves it out: %v", err)
+		t.Fatalf("a branch with an open pull request is kept: %v", err)
 	}
-	set("open-dev_1-fix.json", `[{"number":12,"state":"OPEN","isCrossRepository":true}]`)
-	set("head-dev_1-fix.json", `[{"number":7,"state":"CLOSED","headRefOid":"aaa"},{"number":9,"state":"MERGED","headRefOid":"bbb"},{"number":12,"state":"OPEN","headRefOid":"fff","isCrossRepository":true}]`)
+	set("open-dev_1-fix.json", `[{"number":12,"isCrossRepository":true}]`)
 	set("base-dev_1-fix.json", `[{"number":11}]`)
 	if _, err := del("dev", "dev/1-fix"); err == nil || !strings.Contains(err.Error(), "o/app#11 is based on dev/1-fix") {
-		t.Fatalf("a branch another pull request is based on is kept: %v", err)
-	}
-	set("base-dev_1-fix.json", `[]`)
-	set("tip-repos_o_app_git_refs_heads_dev_1-fix.json", `{"object":{"sha":"ccc"}}`)
-	if _, err := del("dev", "dev/1-fix"); err == nil || !strings.Contains(err.Error(), "holds work pushed since") {
-		t.Fatalf("a branch with commits after its pull requests is kept: %v", err)
+		t.Fatalf("a branch another pull request is based on is kept, and a fork's of the same name does not count: %v", err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(gh, "log")); strings.Contains(string(b), "DELETE") {
 		t.Fatalf("nothing was deleted so far:\n%s", b)
 	}
-	set("tip-repos_o_app_git_refs_heads_dev_1-fix.json", `{"object":{"sha":"bbb"}}`)
-	msg, err := del("dev", "dev/1-fix")
-	if err != nil || !strings.Contains(msg, "deleted dev/1-fix in o/app (#7 closed, #9 merged)") {
-		t.Fatalf("a finished branch is deleted: %q %v", msg, err)
+	set("base-dev_1-fix.json", `[]`)
+	set("tip-repos_o_app_git_refs_heads_dev_1-fix.json", `{"object":{"sha":"ccc"}}`)
+	msg, err := del("dev", "dev/1-fix") // it never had a pull request, and holds commits no pull request has
+	put := "gh api repos/o/app/git/refs -f ref=refs/heads/dev/1-fix -f sha=ccc"
+	if err != nil || !strings.Contains(msg, "deleted dev/1-fix in o/app at ccc") || !strings.Contains(msg, put) {
+		t.Fatalf("the agent's own branch that nothing open needs is deleted, saying how to put it back: %q %v", msg, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(gh, "log")); !strings.Contains(string(b), "api -X DELETE repos/o/app/git/refs/heads/dev/1-fix\n") {
 		t.Fatalf("through GitHub's API:\n%s", b)
+	}
+	r := Run{Time: time.Now(), Agent: "dev", Status: "ok"}
+	if err := team.record(context.Background(), team.Agent("dev"), r, Result{Status: "done", Started: true}, "## Summary\ncleaned up", nil, nil, map[string]string{}, time.Now(), resumable{}); err != nil {
+		t.Fatal(err)
+	}
+	day, _ := os.ReadFile(filepath.Join(root, "journal", time.Now().Format("2006-01-02")+".md"))
+	if !strings.Contains(string(day), "_Branches deleted; each comes back with: `"+put+"`._") {
+		t.Fatalf("the shift's journal entry keeps how to put the branch back:\n%s", day)
+	}
+	if team.deletedBranches("dev") != nil {
+		t.Fatal("the next shift's entry does not repeat it")
 	}
 }
 
@@ -3645,10 +3660,13 @@ app#8
 	if QueueText(team.ReviewQueue()) == "" || team.ReviewQueue().By != "" {
 		t.Fatal("no agent ordered them")
 	}
-	for _, bad := range [][]string{{"#3 no repository"}, {"app#3"}, {"x/y#3 not the team's"}, {"app#3 one", "o/app#3 twice"}} {
+	for _, bad := range [][]string{{"#3 no repository"}, {"x/y#3 not the team's"}, {"app#3 one", "o/app#3 twice"}} {
 		if _, err := team.SetReviewOrder("triage", bad); err == nil {
 			t.Errorf("%q is refused", bad)
 		}
+	}
+	if _, err := team.SetReviewOrder("triage", []string{"app#3"}); err != nil {
+		t.Errorf("why it comes there is the agent's to say or not: %v", err)
 	}
 	unknown, err := team.SetReviewOrder("triage", []string{"app#3 The new sign-in: check the flow", "api#4 Changes the API the app reads", "app#6 Small copy fix", "app#9 an issue"})
 	if err != nil || !slices.Equal(unknown, []string{"app#9"}) {

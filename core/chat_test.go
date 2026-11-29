@@ -809,10 +809,11 @@ func TestTheTeamReadsTheMailByItsIDs(t *testing.T) {
 	}
 }
 
-// The Team changes what every agent is told, the brief, or a passage of one agent's role: the
-// passage word for word and once, the brief's placeholders kept. Undo puts it back unless it
-// changed since. A team without a brief of its own gets one from the built-in brief.
-func TestTheTeamEditsTheBriefAndARoleByThePassage(t *testing.T) {
+// The Team changes the team's rules, which every agent is told, or a passage of one agent's role:
+// the passage word for word and once, or words added at the end of the rules. Undo puts them
+// back unless they changed since. A team without rules gets its first from a proposal, and loses
+// the file again when that is undone. rota's own brief is no file the Team changes.
+func TestTheTeamEditsTheRulesAndARoleByThePassage(t *testing.T) {
 	root, team := chatTeam(t)
 	refused := func(chs ...ChatChange) {
 		t.Helper()
@@ -822,59 +823,64 @@ func TestTheTeamEditsTheBriefAndARoleByThePassage(t *testing.T) {
 			}
 		}
 	}
-	passage := `Write "none" when nothing changed that they need to know.`
-	if !strings.Contains(DefaultBrief, `never tell them that nothing needs them`) || strings.Contains(DefaultBrief, passage) {
-		t.Fatal("the built-in brief tells agents to write for the human only what needs them")
+	rules := filepath.Join(root, rulesFile)
+	os.Remove(rules)
+	if b := team.teamBrief(); !strings.Contains(b, "The team has no rules") {
+		t.Fatal("without rules.md, the Team is told the team has none")
 	}
-	write(t, filepath.Join(root, briefFile), "Hello {agent}.\nWrite for the human only what needs them.\nYour questions:\n{questions}\nBye.\n")
-	refused(ChatChange{Do: "brief", Replace: "not there", With: "x"},
-		ChatChange{Do: "brief", Replace: "e", With: "x"}, // there many times
-		ChatChange{Do: "brief", Replace: "Your questions:\n{questions}\n", With: ""},
-		ChatChange{Do: "brief", With: "x"})
-	id, err := team.ChatPropose(ChatChange{Do: "brief", Replace: "only what needs them.", With: "only what needs them, and never that nothing does.", Why: "noise"})
+	id, err := team.ChatPropose(ChatChange{Do: "rules", With: "- Write for the human only what needs them.", Why: "noise"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := lastCard(t, team, id); c.Replace != "only what needs them." || c.Agent != "" || c.Once || !strings.HasPrefix(c.Title, "The agents' brief") {
-		t.Fatalf("the brief's card: %+v", c)
+	if c := lastCard(t, team, id); c.With == "" || c.Agent != "" || c.Once || !strings.HasPrefix(c.Title, "The team's rules") {
+		t.Fatalf("the rules' card: %+v", c)
 	}
 	if said, err := team.ChatApply(id); err != nil || !strings.Contains(said, "next run") {
 		t.Fatalf("applied: %q %v", said, err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(root, briefFile)); !strings.Contains(string(b), "never that nothing does.\nYour questions:\n{questions}") {
-		t.Fatalf("the brief: %s", b)
+	if b, _ := os.ReadFile(rules); string(b) != "- Write for the human only what needs them.\n" {
+		t.Fatalf("the first rule makes rules.md: %q", b)
 	}
-	if _, err := team.ChatUndo(id); err != nil {
-		t.Fatal(err)
+	if b := team.teamBrief(); !strings.Contains(b, "as every agent is told them now:\n\n- Write for the human only what needs them.") {
+		t.Fatal("with rules.md, the Team reads the rules it may change")
 	}
-	if b, _ := os.ReadFile(filepath.Join(root, briefFile)); string(b) != "Hello {agent}.\nWrite for the human only what needs them.\nYour questions:\n{questions}\nBye.\n" {
-		t.Fatalf("undone: %s", b)
+	if _, err := team.ChatUndo(id); err != nil || fileExists(rules) {
+		t.Fatalf("undone, the team has no rules again: %v", err)
 	}
-	team.ChatApply(id) // an undone card applies again
-	write(t, filepath.Join(root, briefFile), "Changed by hand.\n")
-	if _, err := team.ChatUndo(id); err == nil {
-		t.Fatal("undo overwrote a brief changed since")
-	}
-	os.Remove(filepath.Join(root, briefFile))
-	id, err = team.ChatPropose(ChatChange{Do: "brief", Replace: `never tell them that nothing needs them`, With: `never tell them that nothing needs them, nor what they asked for`})
+	write(t, rules, "- Hello {agent}.\n- Write for the human only what needs them.\n- Bye.\n")
+	refused(ChatChange{Do: "rules", Replace: "not there", With: "x"},
+		ChatChange{Do: "rules", Replace: "e", With: "x"}, // there many times
+		ChatChange{Do: "rules"})
+	id, err = team.ChatPropose(ChatChange{Do: "rules", Replace: "only what needs them.", With: "only what needs them, and never that nothing does.", Why: "noise"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := team.ChatApply(id); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(root, briefFile)); !strings.Contains(string(b), "nor what they asked for") || !strings.Contains(string(b), "{questions}") {
-		t.Fatal("the built-in brief, changed, is the team's own now")
+	if b, _ := os.ReadFile(rules); !strings.Contains(string(b), "never that nothing does.\n- Bye.") {
+		t.Fatalf("the rules: %s", b)
 	}
-	if _, err := team.ChatUndo(id); err != nil || fileExists(filepath.Join(root, briefFile)) {
-		t.Fatalf("undone, the team has the built-in brief again, as later versions of rota bring it: %v", err)
+	if _, err := team.ChatUndo(id); err != nil {
+		t.Fatal(err)
 	}
-	if b := team.teamBrief(); !strings.Contains(b, "The team has no brief.md") || !strings.Contains(b, "{questions}") {
-		t.Fatal("without brief.md, the Team reads the built-in brief it may change")
+	if b, _ := os.ReadFile(rules); string(b) != "- Hello {agent}.\n- Write for the human only what needs them.\n- Bye.\n" {
+		t.Fatalf("undone: %s", b)
 	}
-	write(t, filepath.Join(root, briefFile), "Hello {agent}.\n")
-	if strings.Contains(team.teamBrief(), "The team has no brief.md") {
-		t.Fatal("with brief.md, the Team reads it there")
+	team.ChatApply(id) // an undone card applies again
+	write(t, rules, "Changed by hand.\n")
+	if _, err := team.ChatUndo(id); err == nil {
+		t.Fatal("undo overwrote rules changed since")
+	}
+	id, err = team.ChatPropose(ChatChange{Do: "rules", With: "- Say why.\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := team.ChatApply(id); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(rules); string(b) != "Changed by hand.\n- Say why.\n" {
+		t.Fatalf("words without a passage go at the end: %q", b)
 	}
 
 	// a passage of a role

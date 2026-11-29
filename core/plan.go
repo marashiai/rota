@@ -45,7 +45,7 @@ type PlannedIssue struct {
 // Ref is owner/name#n.
 func (p PlannedIssue) Ref() string { return p.Repo + "#" + strconv.Itoa(p.Number) }
 
-// orderEntries reads an order's entries, "<repository>#<n> <why>" each, most first. It returns those
+// orderEntries reads an order's entries, "<repository>#<n> [<why>]" each, most first. It returns those
 // GitHub did not last list as what wanted says, which the order keeps but no list shows.
 func (t *Team) orderEntries(entries []string, what string, wanted func(it openItem) bool) ([]reviewEntry, []string, error) {
 	open := t.openWork()
@@ -56,11 +56,9 @@ func (t *Team) orderEntries(entries []string, what string, wanted func(it openIt
 		ref, why, _ := strings.Cut(strings.TrimSpace(e), " ")
 		repo, n, err := t.parseRef(ref, "")
 		if err != nil {
-			return nil, nil, fmt.Errorf("%w: give each %s as \"<repository>#<number> <why>\"", err, what)
+			return nil, nil, fmt.Errorf("%w: give each %s as \"<repository>#<number> [<why>]\"", err, what)
 		}
-		if why = strings.TrimSpace(why); why == "" {
-			return nil, nil, fmt.Errorf("%s: say why it comes there, after its number", ref)
-		}
+		why = strings.TrimSpace(why) // the agent's own choice whether to say why
 		full := repo + "#" + strconv.Itoa(n)
 		if seen[full] {
 			return nil, nil, fmt.Errorf("%s is in the order twice", ref)
@@ -133,14 +131,22 @@ func (t *Team) planText() string {
 	} else {
 		fmt.Fprintf(&b, "the open issues in the order %s, most important first:", given)
 		for i, it := range p.Issues {
-			fmt.Fprintf(&b, "\n%d. %s «%s»: %s", i+1, it.Ref(), it.Title, it.Why)
+			fmt.Fprintf(&b, "\n%d. %s «%s»%s", i+1, it.Ref(), it.Title, saidWhy(it.Why))
 		}
 	}
 	if len(p.Out) > 0 {
 		b.WriteString("\n\nLeft out of the order for now, not to be taken, most important first:")
 		for _, it := range p.Out {
-			fmt.Fprintf(&b, "\n- %s «%s»: %s", it.Ref(), it.Title, it.Why)
+			fmt.Fprintf(&b, "\n- %s «%s»%s", it.Ref(), it.Title, saidWhy(it.Why))
 		}
 	}
 	return b.String()
+}
+
+// saidWhy is ": <why>" after an entry of an order, when its agent said why.
+func saidWhy(why string) string {
+	if why == "" {
+		return ""
+	}
+	return ": " + why
 }

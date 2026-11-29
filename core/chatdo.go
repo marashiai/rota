@@ -46,7 +46,7 @@ var chatKinds = map[string]chatKind{
 	"cancel":      {(*Team).checkRun, (*Team).applyCancel, nil},
 	"start":       {(*Team).checkStart, (*Team).applyStart, nil},
 	"role":        {(*Team).checkRole, (*Team).applyRole, (*Team).undoRole},
-	"brief":       {(*Team).checkBrief, (*Team).applyBrief, (*Team).undoBrief},
+	"rules":       {(*Team).checkRules, (*Team).applyRules, (*Team).undoRules},
 	"answer":      {(*Team).checkAnswer, (*Team).applyAnswer, nil},
 	"dismiss":     {(*Team).checkAnswer, (*Team).applyAnswer, nil},
 	"tick":        {(*Team).checkTick, (*Team).applyTick, (*Team).undoTick},
@@ -361,7 +361,7 @@ func (t *Team) undoRole(ch ChatChange, line ChatMsg) (string, error) {
 	return "Undone: " + ch.Agent + "'s role is as it was.", err
 }
 
-// passageMax is the longest passage the Team may write into the brief or a role.
+// passageMax is the longest passage the Team may write into the team's rules or a role.
 const passageMax = 20_000
 
 // replaced is text with its one passage old replaced by with, or why it cannot be.
@@ -379,87 +379,86 @@ func replaced(text, old, with string) (string, error) {
 	return strings.Replace(text, old, with, 1), nil
 }
 
-// placeholder is what rota fills in in the brief: {agent}, {questions}...
-var placeholder = regexp.MustCompile(`\{[a-z_]+\}`)
-
-// briefEdit is the agents' brief with a card's passage replaced; its placeholders stay.
-func briefEdit(ch ChatChange, brief string) (string, error) {
-	out, err := replaced(brief, ch.Replace, ch.With)
-	if err != nil {
-		return "", err
+// rulesEdit is the team's rules with a card's passage replaced, or with its words added at the
+// end when it names no passage.
+func rulesEdit(ch ChatChange, rules string) (string, error) {
+	if ch.Replace == "" {
+		with := strings.TrimSpace(ch.With)
+		switch {
+		case with == "":
+			return "", fmt.Errorf("say which passage to replace, word for word, or what to add")
+		case len(with) > passageMax:
+			return "", fmt.Errorf("what is added holds at most %d characters", passageMax)
+		case strings.TrimSpace(rules) == "":
+			return with + "\n", nil
+		}
+		return strings.TrimRight(rules, "\n") + "\n" + with + "\n", nil
 	}
-	before, after := placeholder.FindAllString(brief, -1), placeholder.FindAllString(out, -1)
-	slices.Sort(before)
-	slices.Sort(after)
-	if !slices.Equal(before, after) {
-		return "", fmt.Errorf("the brief's placeholders in braces, which rota fills in, stay as they are")
-	}
-	return out, nil
+	return replaced(rules, ch.Replace, ch.With)
 }
 
-// briefText is the agents' brief as it is now: the team's brief.md, else rota's built-in one.
-func (t *Team) briefText() (string, error) {
-	b, err := os.ReadFile(t.Path(briefFile))
+// rulesText is the team's rules as they are now; "" when the team has none.
+func (t *Team) rulesText() (string, error) {
+	b, err := os.ReadFile(t.Path(rulesFile))
 	if os.IsNotExist(err) {
-		return DefaultBrief, nil
+		return "", nil
 	}
 	return string(b), err
 }
 
-func (t *Team) checkBrief(ch *ChatChange) error {
-	brief, err := t.briefText()
+func (t *Team) checkRules(ch *ChatChange) error {
+	rules, err := t.rulesText()
 	if err != nil {
 		return err
 	}
-	if _, err := briefEdit(*ch, brief); err != nil {
+	if _, err := rulesEdit(*ch, rules); err != nil {
 		return err
 	}
-	ch.Title, ch.Say = "The agents' brief: what each is told at the start of every run", "Change this passage"
+	ch.Title, ch.Say = "The team's rules: what every agent is told at the start of every run", "Change the rules"
 	return nil
 }
 
-func (t *Team) applyBrief(ch ChatChange, line *ChatMsg) (string, func() error, error) {
-	path := t.Path(briefFile)
+func (t *Team) applyRules(ch ChatChange, line *ChatMsg) (string, func() error, error) {
+	path := t.Path(rulesFile)
 	var before string
-	var built bool // the built-in brief: the team had no brief.md
+	var none bool // the team had no rules.md
 	err := changeLocked(path, func() error {
-		_, err := os.Stat(path)
-		built = os.IsNotExist(err)
-		brief, err := t.briefText()
+		none = !fileExists(path)
+		rules, err := t.rulesText()
 		if err != nil {
 			return err
 		}
-		after, err := briefEdit(ch, brief)
+		after, err := rulesEdit(ch, rules)
 		if err != nil {
 			return err
 		}
-		before = brief
+		before = rules
 		return writeWhole(path, []byte(after))
 	})
 	if err != nil {
 		return "", nil, err
 	}
-	line.Undo["brief"] = before
-	if built {
-		line.Undo["built"] = "true"
+	line.Undo["rules"] = before
+	if none {
+		line.Undo["none"] = "true"
 	}
-	return "Saved: each agent's next run is told so.", func() error { _, err := t.undoBrief(ch, *line); return err }, nil
+	return "Saved: each agent's next run is told so.", func() error { _, err := t.undoRules(ch, *line); return err }, nil
 }
 
-// undoBrief puts the brief back as it was, unless it changed since.
-func (t *Team) undoBrief(ch ChatChange, line ChatMsg) (string, error) {
-	path, before := t.Path(briefFile), line.Undo["brief"]
-	applied, _ := briefEdit(ch, before)
+// undoRules puts the team's rules back as they were, unless they changed since.
+func (t *Team) undoRules(ch ChatChange, line ChatMsg) (string, error) {
+	path, before := t.Path(rulesFile), line.Undo["rules"]
+	applied, _ := rulesEdit(ch, before)
 	err := changeLocked(path, func() error {
 		if b, err := os.ReadFile(path); err != nil || string(b) != applied {
-			return fmt.Errorf("the brief has changed since; undo would overwrite that")
+			return fmt.Errorf("the rules have changed since; undo would overwrite that")
 		}
-		if line.Undo["built"] == "true" {
-			return os.Remove(path) // the built-in brief again, as rota brings it
+		if line.Undo["none"] == "true" {
+			return os.Remove(path)
 		}
 		return writeWhole(path, []byte(before))
 	})
-	return "Undone: the agents' brief is as it was.", err
+	return "Undone: the team's rules are as they were.", err
 }
 
 // swapRole writes role into an agent's file and returns the one it replaced; with expect, only

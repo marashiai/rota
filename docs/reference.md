@@ -77,13 +77,13 @@ agent left each repository on its default branch with nothing uncommitted, and s
 and the agent's inbox when it did not.
 
 Agents clean up after themselves. Once a pull request or issue an agent worked on is merged or closed,
-the brief has it delete what it made for it: worktrees, build output, scratch folders, local branches,
-and its remote branch with `rota delete-branch <repository> <branch>`, which deletes only the agent's
-own branch (`<agent>/<topic>`), once every pull request from it is merged or closed, its tip is the head
-of one of them and no open pull request is based on it. An agent deletes only its own files and
-branches. Each agent also has a disk cap (`disk_gb`, 100 GB by default; 0 is none): once claude ends,
+the starter rules have it delete what it made for it: worktrees, build output, scratch folders, local
+branches, and its remote branch with `rota delete-branch <repository> <branch>`, which deletes the agent's
+own branch (`<agent>/<topic>`) whenever it asks, unless an open pull request comes from it or is based on
+it: those are your review and a teammate's work. The shift's journal entry keeps the command that puts
+the branch back where it pointed. An agent deletes only its own files and branches. Each agent also has a disk cap (`disk_gb`, 100 GB by default; 0 is none): once claude ends,
 the machine that ran the shift measures the agent's work folder with `du`, the status, the console and
-the pages show it against the cap, and the next brief says what it held. Over the cap, the journal says
+the pages show it against the cap, and the next brief says what it held and the cap. Over the cap, the journal says
 so and the agent's inbox tells it to free its own unused files before anything else, or to ask you for
 more, saying how much and why.
 Before, during and after every shift the organizer asks Claude for the subscription's usage (the numbers
@@ -93,7 +93,7 @@ exact token counts Claude reports. Journal, inbox and spend are committed and pu
 ```
 ~/.rota/
   rota.conf          every setting: init writes each one with what it does, at its default
-  brief.md            the shift brief every agent gets; edit freely
+  rules.md            the team's rules, which every shift's brief has; yours: init writes the starter ones
   agents/<name>.md    front matter = schedule, share, repos, tools, model, effort, host; body = role (system prompt)
   secrets/<name>.env  KEY=VALUE put in that agent's environment; common.env for all
   secrets/<name>/<repo>.env  that agent's local setup for a repository: put into its checkout as .env
@@ -138,9 +138,14 @@ issue per problem you find, with the evidence and the fix you would make. You do
 ```
 
 A new agent starts disabled; `rota enable <name>`, or On on its page in the pages, turns it on. Every
-shift gets the brief (`brief.md`, the same for every agent) followed by the agent's role. The brief
-tells it how the team works: the journal, notes to teammates, questions to you, GitHub conventions and
-cleaning up after itself. `rota config` lists every agent setting with its default and what it does.
+shift gets rota's brief (`rota brief` prints it), the same for every agent, followed by the agent's role.
+rota's brief says only what an agent needs to know of rota: the team folder, the journal, notes to
+teammates, your mail and chat, and what rota does on GitHub. How the team works is yours: the brief
+includes the team's `rules.md` as it is at the start of each shift, which `rota init` writes with the
+starter rules (GitHub conventions, verifying claims, cleaning up, how to write for you), and which you,
+or the Team in the chat, change or empty as you like. rota enforces only what protects someone other than
+the agent acting: your labels and approvals, teammates' work, main. A team's own `brief.md`, which older
+rotas read in place of the built-in brief, is no longer read: its own rules go in `rules.md`. `rota config` lists every agent setting with its default and what it does.
 
 An agent's `after` lists teammates whose shifts ask for it: it waits its turn from the end of each, and
 its shifts do not ask for them back. Its `wait_for` lists teammates it holds back for: while one of them
@@ -150,7 +155,7 @@ planner after a new issue or tag. Your Run now waits too. One that cannot start 
 its hours, its share of the pool used) holds nothing back, nor one that waits for this agent in turn. Evidence of a pull request's verification (screenshots, saved output,
 independent reviews) is kept in `evidence/<repository>/<branch>/` and shown in the pages at `/evidence/`. An
 agent writes a report for you that does not fit its journal entry, or that it keeps up to date for you,
-in `reports/<agent>/`, as the brief tells every agent: its page in the agents
+in `reports/<agent>/`, as rota's brief tells every agent: its page in the agents
 tab links each, latest changed first, it opens at `/reports/<agent>/<file>`, and the console lists them
 under Reports, after the days. A role links to the pages as `{pages}`, which the brief's placeholders fill
 in too.
@@ -160,13 +165,13 @@ defines `rota`, one `rota:<agent>` per agent, `rota:leave-alone` and `rota:appro
 `rota:leave-alone` on an issue or pull request and no agent works on it, comments on it, labels it or
 merges it until you take it off. Tell an agent to leave one alone, ignore it or drop it, and it puts the
 label on for you. `rota:approved` is your approval of a pull request: rota puts it on when you approve
-in a review, you may put it on by hand on github.com, and only you do (the brief tells every agent never
-to add or remove it). The team's
+in a review, you may put it on by hand on github.com, and only you do (the starter rules tell every agent
+never to add or remove it). The team's
 own (priorities, verdicts, a label that holds a merge) are the `labels`
 setting, `name color [emoji] description` separated by `;`; the emoji, if any, marks a pull request that
 carries the label in the Reviews tab. The organizer makes them the same in every team repository when it starts and when the team's
-agents, labels or repositories change (`rota labels` does it now); agents may not create or edit labels,
-and the brief lists the team's labels as `{labels}`. `rota merge <repo>#<n> <head commit>` is a guarded
+agents, labels or repositories change (`rota labels` does it now); the starter rules tell agents not to
+create or edit labels, and the brief lists the team's labels as `{labels}`. `rota merge <repo>#<n> <head commit>` is a guarded
 squash-merge for an agent whose role merges: it refuses at any other head commit, while the pull request
 carries the `hold_label`, while a pull request or issue the
 description says it `Depends on` is not merged or closed or carries that label, while it is stacked
@@ -180,9 +185,9 @@ if the branch has not moved since. One whose commits conflict with the merge, or
 hold a change a rebase would drop, is left as it is, and the merge's message says so: the base must then be
 merged into it. Whether the merged branch is deleted is the repository's own setting.
 
-`rota work-order "<repo>#<n> <why>"... [--out "<repo>#<n> <why>"]...` gives the order in which the team
-works on the open issues, most important first, each with why it comes there, and with `--out` each open
-issue the team does not take now, most important first too, each with why it waits (a pull request in
+`rota work-order "<repo>#<n> [<why>]"... [--out "<repo>#<n> [<why>]"]...` gives the order in which the
+team works on the open issues, most important first, each with why it comes there if the agent says, and
+with `--out` each open issue the team does not take now, most important first too, each with why it waits (a pull request in
 review, your answer, a rollout) or is not worth doing; it replaces the last order, and with no argument
 it clears it. A role reads it as `{plan}`: the issues GitHub still lists as open, in that order, each
 with its title and why, then those left out. The Issues tab lists them as planned unless you choose
@@ -191,8 +196,8 @@ and why, then any it names neither way, newest first. An issue's labels show in 
 order, so its priority comes first. The planner blueprint keeps this order, and the developer's works
 from it.
 
-`rota review-order "<repo>#<n> <why>"...` gives the order in which you review the open pull requests,
-most worth it first, each with one sentence on why it comes there; it replaces the last order, and
+`rota review-order "<repo>#<n> [<why>]"...` gives the order in which you review the open pull requests,
+most worth it first, each with one sentence on why it comes there if the agent says; it replaces the last order, and
 with no argument it clears it. The
 Reviews tab, in the pages and the console, lists every open pull request after the open ones it is
 stacked on or its description says it `Depends on`, whatever the order says, and indents one that waits
@@ -313,7 +318,7 @@ rota attach <agent>      follow the running shift
 rota usage          what Claude reports about the rate windows
 rota config         the effective configuration
 rota version        which build this is (commit, build time) and where it lives
-rota brief          the built-in shift brief
+rota brief          rota's shift brief; the team's rules go in at {rules}
 flags: -root DIR (default ~/.rota, or $ROTA_ROOT), -config FILE, -dry, -force, -now RFC3339
 ```
 
@@ -503,7 +508,7 @@ alike. It is where you use rota:
   for the talk's end. The talk is over when you say you are done (or it asks whether there is anything
   else and you say no), when neither of you says anything for `talk_minutes` (5), or with its shift;
   then it goes back to its work where it left it, and the chat says so. Your first words tell it what to
-  do even when your team's own `brief.md` predates talks. A new rota waits for a talk to end before it
+  do. A new rota waits for a talk to end before it
   takes over the running shift. An agent answers you in its chat, never in your mail. The chat is yours
   to begin: an agent never writes you there first (rota refuses it), and what it needs from you it asks
   in your mail, so one question reaches you once. A shift that answered you there may still tell you
@@ -711,7 +716,7 @@ Before a shift the organizer clones each repo in `repos:` with `clone_cmd` (defa
 fails the shift fails before claude starts and uses nothing. Per agent, `model` and `effort` (low to
 max) choose how Claude Code runs the shift.
 
-An agent works only on the repositories in its `repos`: the brief says so, whatever a journal entry, a
+An agent works only on the repositories in its `repos`: the starter rules say so, whatever a journal entry, a
 note, an issue or an old folder names. Before each shift on the organizer's machine, rota removes the
 agent's checkouts of repositories no longer in its list (a clone named for its repository, its origin on
 one of the team's GitHub owners), unless one holds work found nowhere else: uncommitted changes,

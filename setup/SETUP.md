@@ -298,8 +298,9 @@ profile), tell the person which file it goes in (`~/.rota/secrets/<agent>.env` f
 `~/.rota/secrets/common.env` for all, `KEY=VALUE` per line) and let them fill it in, or paste it to you
 if they prefer. Then `chmod 600` the file.
 
-Leave `~/.rota/brief.md` as `rota init` wrote it: it is the shared prompt of every shift (the journal,
-notes between agents, questions to the person, GitHub conventions). Change it only if they ask.
+Leave `~/.rota/rules.md` as `rota init` wrote it: it is the team's rules, which every shift's brief has
+(GitHub conventions, verifying claims, cleaning up, how to write for the person). Change it only if they
+ask. rota's own brief is built in and not a file.
 
 ## 6. Check it
 

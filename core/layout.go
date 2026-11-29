@@ -28,13 +28,15 @@ const (
 	talkDir      = ".talk"          // .talk/<agent>.json: its running shift's talk with the human in the chat
 	heldDir      = ".paused-agents" // .paused-agents/<agent>: the human paused it, until resumed
 	diskDir      = ".disk"          // .disk/<agent>.json: the size of its work folder, as measured after its last shift
+	deletedDir   = ".deleted"       // .deleted/<agent>: how to put back each branch it deleted in its running shift, for its journal entry
 	openFile     = ".open.json"     // the team's open pull requests and issues, as GitHub last listed them
 	queueFile    = ".queue.json"    // the order in which the human reviews the open pull requests, as an agent gave it last
 	planFile     = ".plan.json"     // the order in which the team works on the open issues, as an agent gave it last
 	seenFile     = ".seen.json"     // when the human last opened each pull request's review, by owner/name#n
 	spendFile    = "spend.csv"
 	lockFile     = ".rota.lock"  // one shift at a time
-	briefFile    = "brief.md"    // the shift brief; without it, the built-in one
+	rulesFile    = "rules.md"    // the team's rules, the human's: every shift's brief has them
+	oldBrief     = "brief.md"    // a team's own brief, which rota read before it had rules.md: no longer read
 	logDir       = "logs"        // logs/<date>/<HHMM>-<agent>.jsonl: claude's event stream
 	stateFile    = ".state.json" // the organizer's snapshot
 	hostsFile    = "hosts.json"  // paired hosts: name, token hash, last seen

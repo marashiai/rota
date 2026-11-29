@@ -8,22 +8,28 @@ import (
 	"path/filepath"
 )
 
-// The starter team folder: the brief, an example secrets file, and rota.conf's starter
+// The starter team folder: the team's rules, an example secrets file, and rota.conf's starter
 // values; the rest of rota.conf is the declarations' defaults. It ships no agents: each one
 // is a Markdown file you add to agents/.
 //
 //go:embed templates
 var templates embed.FS
 
-// DefaultBrief is the shift brief, the prompt of every shift, for a team folder without a
-// brief.md of its own. Placeholders: {agent} {date} {time} {root} {work} {repos} {host}
+// DefaultBrief is the shift brief, the prompt of every shift: rota's, so every team has the one
+// that fits its rota, saying only what the agents need to know of rota (the team folder, the
+// journal, notes, the human's mail and chat, what rota does on GitHub). How the team works is the
+// human's: their rules.md goes in at {rules}, and each agent's role says what it does.
+// Placeholders: {agent} {date} {time} {root} {work} {repos} {host}
 // {journal} {inbox} {agents} {weekly} (the agent's fair share of the team pool) {model}
 // {shift} (how long its shift lasts: while it makes real progress, checked every
 // run_minutes, and to the end of a window it owns) {questions} (its questions to the human that are still open) {pages} (the
 // pages' address) {labels} (the team's own labels, from the labels setting) {disk} (what its
 // work folder held after its last shift, and its disk cap) {plan} (the open issues in the order
-// an agent gave last with rota work-order, each with why). A role takes them too.
-var DefaultBrief = func() string { b, _ := templates.ReadFile("templates/brief.md"); return string(b) }()
+// an agent gave last with rota work-order, each with why) {rules} (the team's rules.md). A role
+// and rules.md take them too, but {rules}.
+//
+//go:embed brief.md
+var DefaultBrief string
 
 // Init creates the team folder from the starter files. Existing files are never overwritten.
 func Init(root string) error {

@@ -41,7 +41,8 @@ repository setting: it only needs issues, pull requests, branches and labels.
 - **Some commands are denied to every agent.** No agent may run `gh pr merge` or `gh label`; the triage,
   the rollout agent and the scouts may not push, and the developer may not approve. The triage merges
   only through `rota merge`, and only rota creates or changes labels.
-- **An agent's own branches only:** `rota delete-branch` deletes only the branches an agent made.
+- **An agent's own branches only:** `rota delete-branch` deletes only the branches an agent made, and none
+  an open pull request comes from or is based on; the journal keeps how to put each back.
 
 ## Labels
 

@@ -116,11 +116,12 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 		}
 		inbox += "\n" + how + "\n"
 	}
-	tmpl := DefaultBrief
-	if b, err := os.ReadFile(t.Path(briefFile)); err == nil {
-		tmpl = string(b)
-	} else if !os.IsNotExist(err) {
+	rules, err := t.rulesText()
+	if err != nil {
 		return Job{}, nil, nil, err
+	}
+	if fileExists(t.Path(oldBrief)) {
+		fmt.Fprintf(os.Stderr, "warn: %s is no longer read: rota's brief is built in, and the team's own rules go in %s\n", t.Path(oldBrief), t.Path(rulesFile))
 	}
 	var repos, others []string
 	for _, r := range a.Repos {
@@ -147,10 +148,11 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 		"{model}": orNone(a.Model), "{questions}": t.questionsFor(a.Name), "{shift}": shiftText(a.RunMinutes, ends),
 		"{pages}": t.PagesURL(""), "{labels}": t.labelsText(), "{disk}": t.diskText(a), "{plan}": t.planText(),
 	}
+	vars["{rules}"] = orNone(strings.TrimSpace(expand(rules, vars)))
 	role := *a // the role links to the pages with {pages}
 	role.Role = expand(a.Role, vars)
 	job := Job{ID: randHex(8), Agent: a.Name, Repos: a.Repos, Args: claudeArgs(t.Config, &role),
-		Prompt: expand(tmpl, vars), RunMinutes: a.RunMinutes, GhUser: a.GhUser, LiveLog: t.LiveLog}
+		Prompt: expand(DefaultBrief, vars), RunMinutes: a.RunMinutes, GhUser: a.GhUser, LiveLog: t.LiveLog}
 	if !remote {
 		job.WorkDir, job.EnvFile = a.WorkDir, a.EnvFile
 	}
@@ -458,6 +460,9 @@ func (t *Team) record(ctx context.Context, a *Agent, r Run, res Result, text str
 	}
 	if left := t.leftOver(a); len(left) > 0 && !resumes { // a shift that resumes needs its work where it is
 		text = strings.TrimRight(text, "\n") + "\n\n_Left unclean: " + strings.Join(left, "; ") + "._"
+	}
+	if gone := t.deletedBranches(a.Name); len(gone) > 0 { // the agent's to delete; the journal keeps the way back
+		text = strings.TrimRight(text, "\n") + "\n\n_Branches deleted; each comes back with: `" + strings.Join(gone, "`; `") + "`._"
 	}
 	var disk Disk
 	if res.Disk != nil {

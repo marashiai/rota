@@ -4,16 +4,15 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"slices"
-	"strconv"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
-// rota delete-branch is a guarded delete, so an agent can remove its own remote branch once
-// it is done with it: the agent decides when, rota checks that it is safe. It deletes only a
-// branch named <agent>/..., every pull request from which is merged or closed, whose tip is the
-// head of one of them (no work was pushed after), and that no open pull request is based on.
-// GitHub can restore it from the pull request's page.
+// rota delete-branch lets an agent remove its own remote branch whenever it decides to: rota
+// protects only others. It deletes a branch named <agent>/... that no open pull request comes
+// from (the human's review of it) or is based on (a teammate's work), and keeps the commit it
+// pointed at for the shift's journal entry, so it can be put back.
 
 // DeleteBranch deletes branch in the team's repository repoName for agent, or says why not.
 func (t *Team) DeleteBranch(ctx context.Context, agent, repoName, branch string) (string, error) {
@@ -24,26 +23,14 @@ func (t *Team) DeleteBranch(ctx context.Context, agent, repoName, branch string)
 	if !strings.HasPrefix(branch, agent+"/") {
 		return "", fmt.Errorf("%s is not yours: you delete only branches named %s/<topic>", branch, agent)
 	}
-	var open, prs []ghItem // open ones asked for apart, so no limit on the history can hide one
-	if err := t.gh(ctx, &open, "pr", "list", "-R", repo, "--head", branch, "--state", "open", "--limit", "1000", "--json", "number,state,isCrossRepository"); err != nil {
+	var from []ghItem
+	if err := t.gh(ctx, &from, "pr", "list", "-R", repo, "--head", branch, "--state", "open", "--limit", "1000", "--json", "number,isCrossRepository"); err != nil {
 		return "", err
 	}
-	if err := t.gh(ctx, &prs, "pr", "list", "-R", repo, "--head", branch, "--state", "all", "--limit", "1000", "--json", "number,state,headRefOid,isCrossRepository"); err != nil {
-		return "", err
-	}
-	var heads, done []string
-	for _, pr := range append(open, prs...) {
-		switch {
-		case pr.IsCross: // a fork's branch of the same name is another branch
-			continue
-		case pr.State == "OPEN":
+	for _, pr := range from {
+		if !pr.IsCross { // a fork's branch of the same name is another branch
 			return "", fmt.Errorf("%s#%d, from %s, is still open", repo, pr.Number, branch)
 		}
-		heads = append(heads, pr.HeadRefOid)
-		done = append(done, "#"+strconv.Itoa(pr.Number)+" "+strings.ToLower(pr.State))
-	}
-	if len(heads) == 0 {
-		return "", fmt.Errorf("no pull request was opened from %s in %s: only a branch whose pull request is merged or closed is deleted", branch, repo)
 	}
 	var above []ghItem
 	if err := t.gh(ctx, &above, "pr", "list", "-R", repo, "--base", branch, "--state", "open", "--limit", "1000", "--json", "number"); err != nil {
@@ -61,14 +48,34 @@ func (t *Team) DeleteBranch(ctx context.Context, agent, repoName, branch string)
 	if err := t.gh(ctx, &tip, "api", ref); err != nil {
 		return "", fmt.Errorf("reading the tip of %s in %s (deleted already?): %w", branch, repo, err)
 	}
-	if !slices.Contains(heads, tip.Object.SHA) {
-		return "", fmt.Errorf("%s's tip %.8s is the head of none of its pull requests (%s): it holds work pushed since; it was not deleted", branch, tip.Object.SHA, strings.Join(done, ", "))
-	}
 	if err := t.gh(ctx, nil, "api", "-X", "DELETE", ref); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("deleted %s in %s (%s); GitHub can restore it from the pull request's page", branch, repo, strings.Join(done, ", ")), nil
+	put := restoreBranch(repo, branch, tip.Object.SHA)
+	if err := appendFile(t.deletedPath(agent), put+"\n"); err != nil {
+		return "", fmt.Errorf("deleted %s in %s at %s, but could not keep that for your journal entry (%v): put it back with %s", branch, repo, tip.Object.SHA, err, put)
+	}
+	return fmt.Sprintf("deleted %s in %s at %s; your journal entry keeps how to put it back: %s", branch, repo, tip.Object.SHA, put), nil
 }
+
+// restoreBranch is the command that puts a deleted branch back where it pointed.
+func restoreBranch(repo, branch, sha string) string {
+	return fmt.Sprintf("gh api repos/%s/git/refs -f ref=refs/heads/%s -f sha=%s", repo, branch, sha)
+}
+
+// deletedBranches takes the branches the agent deleted in its shift, as the commands that put
+// them back, for its journal entry.
+func (t *Team) deletedBranches(agent string) []string {
+	path := t.deletedPath(agent)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	os.Remove(path)
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+func (t *Team) deletedPath(agent string) string { return filepath.Join(t.Path(deletedDir), agent) }
 
 // escapePath escapes each segment of a branch name for a URL path, keeping its slashes.
 func escapePath(p string) string {

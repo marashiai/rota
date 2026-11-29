@@ -59,7 +59,8 @@ commands:
   usage         what Claude reports about the subscription's rate windows
   config        every setting in force
   version       which build this is, and where it lives
-  brief         the built-in shift brief (save it as brief.md to change it)
+  brief         rota's shift brief, what every agent is told of rota; the team's own rules,
+                which go in at {rules}, are in rules.md in the team folder
 
 in an agent's shift:
   labels            create or correct the team's labels (name, color, description) in every team
@@ -70,18 +71,17 @@ in an agent's shift:
                     and it is not stacked on another; then rebase those
                     stacked on it onto the merge, so each lists only its own commits
   delete-branch <repo> <branch>
-                    delete your own remote branch (<agent>/<topic>) once every pull request
-                    from it is merged or closed, its tip is the head of one of them, and no
-                    open pull request is based on it
-  review-order "<repo>#<n> <why>"...
+                    delete your own remote branch (<agent>/<topic>) that no open pull request
+                    comes from or is based on; your journal entry keeps how to put it back
+  review-order "<repo>#<n> [<why>]"...
                     the order in which the human reviews the open pull requests, most worth it
-                    first, each with why it comes there; it replaces the last one, and none
+                    first, each with why it comes there if you say; it replaces the last one, and none
                     clears it. The Reviews tab lists each after the open pull requests it waits
                     for, whatever the order says
-  work-order "<repo>#<n> <why>"... [--out "<repo>#<n> <why>"]...
+  work-order "<repo>#<n> [<why>]"... [--out "<repo>#<n> [<why>]"]...
                     the order in which the team works on the open issues, most important
-                    first, each with why it comes there, and with --out each open issue the
-                    team does not take now, most important first too, with why; it replaces
+                    first, each with why it comes there if you say, and with --out each open
+                    issue the team does not take now, most important first too; it replaces
                     the last one, and none clears it. Roles read it as {plan}; the Issues tab
                     lists the issues in it, then those left out
   ask <question> [--subject "<a few words>"] [--option "<answer>"]... [--recommend "<answer>"]

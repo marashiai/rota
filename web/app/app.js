@@ -371,8 +371,8 @@ function issuePane(id) {
   if (!i) return `<div class="empty"><b>No issue selected</b></div>`;
   const r = repoOf(i.repo), labels = g ? g.labels || [] : i.labels || [];
   let h = `<div class="th"><h1>${esc((g && g.title) || i.title || repoName(i.repo) + '#' + i.number)}</h1><div class="chips">${g && g.state !== 'OPEN' ? `<span class="chip rs-merged">${esc(REASON[g.reason] || 'Closed')}</span>` : ''}${r ? `<span class="chip"><i style="--c:${r.color}"></i>${esc(r.name)}</span>` : ''}<span class="chip ref">${esc(repoName(i.repo) + '#' + i.number)}</span>${labels.map(l => `<span class="chip">${esc(l)}</span>`).join('')}</div>`;
-  if (i.rank) h += `<p class="plan"><b>No. ${i.rank} in the plan:</b> ${esc(i.why)}</p>`;
-  else if (i.out) h += `<p class="plan"><b>Left out of the plan for now:</b> ${esc(i.why)}</p>`;
+  if (i.rank) h += `<p class="plan"><b>No. ${i.rank} in the plan</b>${i.why ? ': ' + esc(i.why) : ''}</p>`;
+  else if (i.out) h += `<p class="plan"><b>Left out of the plan for now</b>${i.why ? ': ' + esc(i.why) : ''}</p>`;
   if (g) {
     h += issueMsg(g.author, g.created, g.html, 'opened it');
     const n = g.comments.length;

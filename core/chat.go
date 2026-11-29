@@ -61,10 +61,10 @@ type ChatChange struct {
 	Agent   string            `json:"agent,omitempty"`
 	New     bool              `json:"new,omitempty"`     // a new agent, named Agent, with Role and Set
 	Role    string            `json:"role,omitempty"`    // a new agent's, or an agent's new one (do: role)
-	Replace string            `json:"replace,omitempty"` // a passage of the agents' brief (do: brief) or of a role (do: role), word for word
+	Replace string            `json:"replace,omitempty"` // a passage of the team's rules (do: rules) or of a role (do: role), word for word
 	With    string            `json:"with,omitempty"`    // what that passage becomes
 	Set     map[string]string `json:"set,omitempty"`     // settings and their new values, "" the default; the inbox's (do: inbox)
-	Do      string            `json:"do,omitempty"`      // pause, resume, run, cancel, start, role, brief, answer, dismiss, tick, untick, message, unsend, approve, review-note, merge, close, reopen, label, unlabel, comment, issue, inbox, or a mark (markActs)
+	Do      string            `json:"do,omitempty"`      // pause, resume, run, cancel, start, role, rules, answer, dismiss, tick, untick, message, unsend, approve, review-note, merge, close, reopen, label, unlabel, comment, issue, inbox, or a mark (markActs)
 	Thread  string            `json:"thread,omitempty"`  // the mail's thread it is about: q:<id> what an agent asked, pr:<owner/name#n>, m:<id> a message
 	Threads []string          `json:"threads,omitempty"` // the threads a mark is for; the pull requests a merge merges, pr:<owner/name#n>
 	Text    string            `json:"text,omitempty"`    // an answer, a message, a note on a pull request, a comment, a new issue's description
@@ -527,13 +527,13 @@ func (ch ChatChange) only() ChatChange {
 	_, mark := markActs[kind]
 	uses := func(kinds ...string) bool { return slices.Contains(kinds, kind) }
 	out := ChatChange{New: ch.New, Do: ch.Do, Set: ch.Set, Why: strings.TrimSpace(ch.Why)}
-	if !uses("start", "inbox", "brief") && !mark {
+	if !uses("start", "inbox", "rules") && !mark {
 		out.Agent = ch.Agent
 	}
 	if uses("new", "role") {
 		out.Role = strings.TrimSpace(ch.Role)
 	}
-	if uses("brief", "role") {
+	if uses("rules", "role") {
 		out.Replace, out.With = ch.Replace, ch.With
 	}
 	if uses("answer", "dismiss", "tick", "untick", "unsend", "approve", "review-note", "merge") || mark {
@@ -1289,8 +1289,10 @@ func (t *Team) teamBrief() string {
 	}
 	brief := strings.NewReplacer("{agents}", strings.Join(names, ", "), "{keys}", strings.Join(keys, ", "),
 		"{repos}", or(strings.Join(t.teamRepos(), ", "), "none yet")).Replace(teamBriefText)
-	if _, err := os.Stat(t.Path(briefFile)); os.IsNotExist(err) { // what the agents are told then is in no file it can read
-		brief += "\n\nThe team has no brief.md: every agent is told rota's built-in brief, which a proposal changes as if it were brief.md:\n\n" + DefaultBrief
+	if rules, _ := t.rulesText(); strings.TrimSpace(rules) != "" {
+		brief += "\n\nThe team's rules, rules.md, as every agent is told them now:\n\n" + rules
+	} else {
+		brief += "\n\nThe team has no rules: rules.md is empty or missing, and a proposal adds the first."
 	}
 	return brief
 }
@@ -1320,7 +1322,7 @@ PROPOSE {"do": "start", "why": "..."}   (starts rota's organizer, while it does 
 PROPOSE {"agent": "<name>", "set": {"<key>": "<value>"}, "why": "..."}   (an agent's settings: {keys}; its weight is its share of the team pool)
 PROPOSE {"set": {"<key>": "<value>"}, "why": "..."}   (the team's settings: rota.conf's keys)
 PROPOSE {"agent": "<name>", "do": "role", "replace": "<a passage of its role, word for word>", "with": "<what the passage becomes>", "why": "..."}   (or "role": "<its whole new role>")
-PROPOSE {"do": "brief", "replace": "<a passage of brief.md, word for word>", "with": "<what the passage becomes>", "why": "..."}   (what every agent is told; the placeholders in braces stay)
+PROPOSE {"do": "rules", "replace": "<a passage of rules.md, word for word>", "with": "<what the passage becomes>", "why": "..."}   (the team's rules, which every agent is told after rota's own brief; without "replace", "with" is added at the end)
 PROPOSE {"new": true, "agent": "<name>", "role": "<what it does, as its role>", "set": {...}, "why": "..."}
 PROPOSE {"do": "archive" | "unarchive" | "star" | "unstar" | "read" | "unread" | "unsnooze" | "focused" | "other", "threads": ["<id>", ...], "why": "..."}   (the human's mail; focused and other move a thread there)
 PROPOSE {"do": "snooze", "threads": ["<id>", ...], "until": "<a time, as 2026-11-09T09:00:00+01:00>", "why": "..."}

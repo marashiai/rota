@@ -20,9 +20,9 @@ type Label struct {
 	Emoji       string `json:"-"` // what marks a pull request that carries it in the Reviews tab; "" for nothing
 }
 
-// LeaveLabel is the human's word that the team leaves an issue or pull request alone: the brief
-// tells every agent not to work on, comment on or label one that carries it, and rota merge does
-// not merge a pull request that carries it.
+// LeaveLabel is the human's word that the team leaves an issue or pull request alone: rota's brief
+// says so, the starter rules tell every agent not to work on, comment on or label one that carries
+// it, and rota merge does not merge a pull request that carries it.
 const LeaveLabel = "rota:leave-alone"
 
 // ApprovedLabel is the human's approval of a pull request, which rota puts on it when they

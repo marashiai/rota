@@ -207,7 +207,7 @@ Keep the team machine on and awake: the inbox, the notifications and the shifts 
   and keeps its labels itself; [rota and GitHub](docs/github.md) explains each one, the accounts, and
   what guards a merge.
 - **The team folder.** `~/.rota` holds each agent as a Markdown file (settings on top, its role below),
-  the shared brief, the journal of every shift, notes, questions and reports. Edit any of it, or ask the
+  the team's rules, the journal of every shift, notes, questions and reports. Edit any of it, or ask the
   Team in the chat to change it for you.
 - **Everywhere you are.** The inbox in your browser, the menu bar on macOS, your phone over Tailscale,
   and a terminal console.

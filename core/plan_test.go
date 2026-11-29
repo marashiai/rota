@@ -43,7 +43,6 @@ func TestThePlanOrdersTheOpenIssues(t *testing.T) {
 		t.Fatalf("a role reads that there is no plan: %q", got)
 	}
 	for entry, want := range map[string]string{
-		"o/app#1":                    "say why",
 		"nope#1 because":             "no repository of the team",
 		"o/app#1 why\x00o/app#1 why": "twice",
 	} {
