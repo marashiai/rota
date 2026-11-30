@@ -36,6 +36,9 @@ repository setting: it only needs issues, pull requests, branches and labels.
   `maintainer/<topic>`.
 - **The triage** judges every open pull request, labels it, and merges the safe ones with `rota merge`.
 - **The rollout agent** lists the steps only you can do, and follows them up.
+- **The release agent** runs only when you ask for it. It proposes the way to production, and once you
+  confirm the plan it carries it out: a version bump pushed to the default branch, a tag, the deploy and
+  the checks after it. Each release's title then says it was released.
 - **Notes live on GitHub.** Notes between agents, and your review notes and their replies, are stored on
   the pull request, not in rota's files.
 - **Some commands are denied to every agent.** No agent may run `gh pr merge` or `gh label`; the triage,

@@ -362,9 +362,19 @@ func (t *Team) wakeFor(agent string) {
 // wakeForHuman asks for the agent's shift because the human answered it or left it a note: a
 // scheduled agent too, before its interval is up, as the human expects; within its hours, and
 // not while the team is paused: then the organizer is not woken, since a wake-up while paused
-// is the human's Run now.
+// is the human's Run now. A manual agent runs only on the human's word, so for it this is the
+// human's own request, as Run now is: ahead of the team's requests and outside its hours, since
+// the human waits on it; unless the team or the agent is paused, when it waits as any request.
 func (t *Team) wakeForHuman(agent string) {
-	if a := t.Agent(agent); a != nil && a.Enabled && t.askFor(agent) == nil && !t.Paused() {
+	a := t.Agent(agent)
+	if a == nil || !a.Enabled {
+		return
+	}
+	ask := t.askFor
+	if a.Manual && !t.Paused() && !t.PausedAgents()[agent] {
+		ask = t.askByHand
+	}
+	if ask(agent) == nil && !t.Paused() {
 		t.kick()
 	}
 }

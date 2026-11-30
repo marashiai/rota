@@ -162,7 +162,8 @@ Then ask about each repository, with what you found as the recommended answers:
 6. **Off limits:** anything the agents must never run or touch, such as deploy scripts, production
    servers or paid APIs. Recommend what you found (for example `./deploy.sh` and `ssh`). Each answer
    becomes a `disallowed_tools` entry in step 5, such as `Bash(./deploy.sh *)` or `Bash(ssh *)`, not
-   only a sentence in a role.
+   only a sentence in a role. The release agent is the one exception, when the team has it: it runs the
+   deploy steps the person confirms, so ask which of these it may run.
 
 ## 4. Decide on the team together
 
@@ -181,6 +182,7 @@ include it, what to fill in, and how to adjust it when another role is left out.
 | `planner` | coordinator | Ranks the open issues, most important first, each with why; the developer works from the top |
 | `triage` | gatekeeper | Judges each pull request; merges low-risk ones itself, holds the rest for the person |
 | `rollout` | coordinator | Lists the manual steps of changes and releases, and follows them up with the person |
+| `release` | coordinator | Only when the person asks: proposes the way to production, and carries it out once they confirm |
 | `reflection` | coordinator | Weekly: looks back at what each agent delivered for its budget, and proposes how to divide it |
 
 Recommend a team from the profiles, smallest first, and explain each choice in one line. Ask with the
@@ -197,6 +199,8 @@ requests, and the person reviews and merges everything. Then add:
 - `triage` only when they want low-risk merges done without them;
 - `rollout` when getting a change live takes steps by hand (setting a secret, running a migration,
   changing a cloud setting), with or without the triage;
+- `release` when they release by hand (a deploy script, a server, a cloud account) and want an agent
+  to do it once they confirm each plan; it runs only when they ask for it;
 - `reflection` after a few weeks, with three or more agents.
 
 Leave out a role whose blueprint needs a fact you don't have: `seo` without a live URL, `qa` without an

@@ -2787,6 +2787,9 @@ func TestAManualAgentRunsOnlyWhenAsked(t *testing.T) {
 	if got := state(time.Now()); got != manualWait {
 		t.Fatalf("a manual agent that never ran does not start by itself: %q", got)
 	}
+	if r := team.RunWait("release", Status{}); r.Why != "" || r.After != "" {
+		t.Fatalf("Run now would start it at once: %+v", r)
+	}
 	if at, why := team.schedule(time.Now(), nil, nil).nextRun(rel); !at.IsZero() || why != manualNext {
 		t.Fatalf("its next run is when asked for: %v %q", at, why)
 	}
@@ -2801,12 +2804,22 @@ func TestAManualAgentRunsOnlyWhenAsked(t *testing.T) {
 		t.Fatalf("its interval never brings it back: %q", got)
 	}
 	id, _ := team.Ask("release", "Release Creator 2026-11-30-1?")
-	if err := team.Answer(id, "yes"); err != nil || state(time.Now()) != "ready" {
-		t.Fatalf("the human's answer starts it: %v %q", err, state(time.Now()))
+	if err := team.Answer(id, "yes"); err != nil || state(time.Now()) != "ready" || !team.askedByHand()["release"] {
+		t.Fatalf("the human's answer starts it, as the human's own request: %v %q %v", err, state(time.Now()), team.askedByHand())
 	}
 	ran("ok")
 	if err := team.LeaveNote("release", "", "human", "wait for QA"); err != nil || state(time.Now()) != "ready" {
 		t.Fatalf("the human's note starts it: %v %q", err, state(time.Now()))
+	}
+	ran("ok")
+	if err := team.PauseAgent("release"); err != nil {
+		t.Fatal(err)
+	}
+	if err := team.LeaveNote("release", "", "human", "later"); err != nil || team.askedByHand()["release"] || !team.Asked()["release"] {
+		t.Fatalf("paused, the human's note is a request that waits for its resume: %v %v", err, team.Asked())
+	}
+	if err := team.ResumeAgent("release"); err != nil || state(time.Now()) != "ready" {
+		t.Fatalf("resumed, it starts: %v %q", err, state(time.Now()))
 	}
 	ran("pool")
 	if got := state(time.Now()); got != "ready" {

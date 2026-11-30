@@ -59,7 +59,9 @@ then waits for one of its triggers, a note from you or your answer; `every` does
 An agent with `manual: true` starts only when asked for: by you (Run now, your answer to it, your note to it),
 or by its `on` and `after` if it has any. It never starts by itself: not once when it is new, not on its
 interval, and not to retry a shift that failed; a shift rota cut short for the pool or its hours goes on
-when it may. A teammate's note waits in its inbox for its next shift, unless its `on` has `note`.
+when it may. A teammate's note waits in its inbox for its next shift, unless its `on` has `note`. Your
+answer or note to it counts as your Run now: it starts ahead of the team's requests and outside its
+hours, since you wait on it, unless the team or the agent is paused.
 
 Triggers (`on`) start an agent's shift on events, besides `every`: most on GitHub, in the repositories
 it works on, where the organizer looks every 2 minutes, one GraphQL query per repository through this
