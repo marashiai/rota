@@ -162,8 +162,8 @@ Then ask about each repository, with what you found as the recommended answers:
 6. **Off limits:** anything the agents must never run or touch, such as deploy scripts, production
    servers or paid APIs. Recommend what you found (for example `./deploy.sh` and `ssh`). Each answer
    becomes a `disallowed_tools` entry in step 5, such as `Bash(./deploy.sh *)` or `Bash(ssh *)`, not
-   only a sentence in a role. The release agent is the one exception, when the team has it: it runs the
-   deploy steps the person confirms, so ask which of these it may run.
+   only a sentence in a role. The release agent is the one exception, when the team has it: it may run
+   everything within the team's projects, once the person confirms its plan.
 
 ## 4. Decide on the team together
 
