@@ -547,7 +547,8 @@ var moreLine = regexp.MustCompile(`(?mi)^\W*more:\W*(yes|no)\b`)
 // scheduled teammate's shift that opened an issue, which may be work for them, but not after
 // the shift of one that runs after them, nor of another until-done agent: they could take turns
 // forever. A teammate's note to one wakes it when it is delivered (routeNotes); any other shift
-// brings them nothing. A shift that did not finish is retried by the schedule instead. It goes by
+// brings them nothing. A manual agent runs again only when the pool or its hours stopped it. A
+// shift that did not finish is retried by the schedule instead, a manual agent's only when asked. It goes by
 // the team's settings as they are when the shift ends: one changed while it ran counts.
 func (t *Team) wake(a *Agent, r Run, text string) {
 	if !r.IsRun() {
@@ -564,9 +565,9 @@ func (t *Team) wake(a *Agent, r Run, text string) {
 			t.askFor(b.Name)
 		}
 	}
-	if a.UntilDone {
+	if a.UntilDone || a.Manual { // a shift rota cut short goes on; an until-done one also while it has more
 		m := moreLine.FindAllStringSubmatch(text, -1)
-		if r.Status == "pool" || r.Status == "hours" || len(m) > 0 && strings.EqualFold(m[len(m)-1][1], "yes") {
+		if r.Status == "pool" || r.Status == "hours" || a.UntilDone && len(m) > 0 && strings.EqualFold(m[len(m)-1][1], "yes") {
 			t.askFor(a.Name)
 		}
 		return

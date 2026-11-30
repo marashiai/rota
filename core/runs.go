@@ -22,6 +22,9 @@ func (a *Agent) Schedule() string {
 	if a.UntilDone {
 		s = "When there is work"
 	}
+	if a.Manual {
+		s = "When asked for"
+	}
 	if h := get("hours"); h != "" && h != "any" {
 		s += ", " + h
 	}

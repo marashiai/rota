@@ -56,6 +56,10 @@ makes real progress. Every `run_minutes` rota checks what the shift did since it
 loops or waits on nothing; the log says which and why. A shift the human is talking with in the team chat
 goes on unchecked, and one that cannot be checked (`triage_model: off`) goes on. An agent with `until_done: true` runs shift after shift while each ends with `More: yes`,
 then waits for one of its triggers, a note from you or your answer; `every` does not apply to it.
+An agent with `manual: true` starts only when asked for: by you (Run now, your answer to it, your note to it),
+or by its `on` and `after` if it has any. It never starts by itself: not once when it is new, not on its
+interval, and not to retry a shift that failed; a shift rota cut short for the pool or its hours goes on
+when it may. A teammate's note waits in its inbox for its next shift, unless its `on` has `note`.
 
 Triggers (`on`) start an agent's shift on events, besides `every`: most on GitHub, in the repositories
 it works on, where the organizer looks every 2 minutes, one GraphQL query per repository through this

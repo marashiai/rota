@@ -81,7 +81,7 @@ func (t *Team) shiftUses(now time.Time) map[string]*shiftUse {
 // after other agents' shifts, or as often as it may.
 func (s *schedule) shiftsLeft(a *Agent) int {
 	every := time.Duration(a.Every)
-	if a.UntilDone || len(a.After) > 0 || every <= 0 {
+	if a.UntilDone || a.Manual || len(a.After) > 0 || every <= 0 {
 		return -1
 	}
 	at := s.due(a)
@@ -116,6 +116,8 @@ func (s *schedule) canUseOf(a *Agent) (float64, string) {
 		return 0, "paused"
 	case a.UntilDone:
 		return left, "it works until done"
+	case a.Manual:
+		return left, "it runs when asked for"
 	case len(a.After) > 0:
 		return left, "it runs after other agents' shifts"
 	case n < 0:

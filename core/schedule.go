@@ -223,6 +223,12 @@ func (s *schedule) retryAt(st Stats) time.Time {
 
 // due is when the agent's next shift or retry is due, before hours; zero when it never ran.
 func (s *schedule) due(a *Agent) time.Time {
+	if a.Manual { // it runs when asked, and never by itself: not a first time, not on its interval, not to retry
+		if s.asked[a.Name] {
+			return s.now
+		}
+		return s.now.AddDate(1, 0, 0)
+	}
 	st := s.stat(a)
 	if st.Attempts > 0 {
 		return s.retryAt(st)
@@ -239,11 +245,22 @@ func (s *schedule) due(a *Agent) time.Time {
 	return st.Last.Add(time.Duration(a.Every))
 }
 
-// idle says an until-done agent has nothing to do until something brings it work.
+// idle says an until-done agent has nothing to do until something brings it work, and a manual
+// agent that nobody asked for has nothing to do.
 func (s *schedule) idle(a *Agent) bool {
+	if a.Manual {
+		return !s.asked[a.Name]
+	}
 	st := s.stat(a)
 	return a.UntilDone && !s.asked[a.Name] && st.Attempts == 0 && !st.Last.IsZero() && !st.Failed
 }
+
+// manualWait and manualNext are a manual agent's line while nobody asked for it: its state and
+// its next run.
+const (
+	manualWait = "waiting until asked for"
+	manualNext = "when asked for"
+)
 
 // lastQuarter is the end of a window an agent that owns its hours starts no shift in: so short
 // a shift would hardly get past its brief.
@@ -452,6 +469,9 @@ func (s *schedule) eligible(a *Agent) (bool, string) {
 			return false, why
 		}
 	}
+	if s.idle(a) && a.Manual {
+		return false, manualWait
+	}
 	if s.idle(a) {
 		return false, "waiting for new work"
 	}
@@ -550,6 +570,9 @@ func (s *schedule) nextRun(a *Agent) (time.Time, string) {
 		if ok, why := s.hostReady(a); !ok {
 			return time.Time{}, "when " + strings.TrimPrefix(why, "no host ready: ")
 		}
+	}
+	if s.idle(a) && a.Manual {
+		return time.Time{}, manualNext
 	}
 	if s.idle(a) {
 		return time.Time{}, "when there is new work"

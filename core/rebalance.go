@@ -175,7 +175,7 @@ func (t *Team) Rebalance(now time.Time) Proposal {
 // until-done agent, which runs when asked.
 func (t *Team) scheduledPerWeek(a *Agent, now time.Time) float64 {
 	every := time.Duration(a.Every)
-	if a.UntilDone || every <= 0 {
+	if a.UntilDone || a.Manual || every <= 0 {
 		return 0
 	}
 	s := &schedule{Team: t}

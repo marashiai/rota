@@ -2764,6 +2764,63 @@ func TestAnUntilDoneAgentWorksUntilNothingIsLeft(t *testing.T) {
 	}
 }
 
+// A manual agent starts only when asked for: never by itself, not when new, not on its interval,
+// not to retry, and not on a teammate's note; Run now, the human's note or answer start it, and a
+// shift the pool cut short goes on.
+func TestAManualAgentRunsOnlyWhenAsked(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "agents", "release.md"), "---\nenabled: true\nmanual: true\nevery: 1h\nrepos: o/backend\n---\nrelease\n")
+	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\nevery: 1d\nrepos: o/backend\n---\nqa\n")
+	team := open(t, root)
+	rel := team.Agent("release")
+	if got := rel.Schedule(); got != "When asked for" {
+		t.Fatalf("its schedule says it runs when asked for: %q", got)
+	}
+	ran := func(status string) {
+		team.answered(rel.Name) // its shift started
+		r := Run{Time: time.Now(), Agent: rel.Name, Status: status}
+		team.Runs = append(team.Runs, r)
+		team.wake(rel, r, "## Summary\nproposed a release")
+	}
+	state := func(now time.Time) string { _, why := team.schedule(now, nil, nil).eligible(rel); return why }
+	if got := state(time.Now()); got != manualWait {
+		t.Fatalf("a manual agent that never ran does not start by itself: %q", got)
+	}
+	if at, why := team.schedule(time.Now(), nil, nil).nextRun(rel); !at.IsZero() || why != manualNext {
+		t.Fatalf("its next run is when asked for: %v %q", at, why)
+	}
+	if err := team.LeaveNote("release", "", "qa", "2026-11-30-1 passed"); err != nil || state(time.Now()) != manualWait || len(team.Notes("release")) != 1 {
+		t.Fatalf("a teammate's note waits in its inbox and starts nothing: %v %q", err, state(time.Now()))
+	}
+	if err := team.RunNow("release"); err != nil || state(time.Now()) != "ready" {
+		t.Fatalf("Run now starts it: %v %q", err, state(time.Now()))
+	}
+	ran("ok")
+	if got := state(time.Now().Add(30 * 24 * time.Hour)); got != manualWait {
+		t.Fatalf("its interval never brings it back: %q", got)
+	}
+	id, _ := team.Ask("release", "Release Creator 2026-11-30-1?")
+	if err := team.Answer(id, "yes"); err != nil || state(time.Now()) != "ready" {
+		t.Fatalf("the human's answer starts it: %v %q", err, state(time.Now()))
+	}
+	ran("ok")
+	if err := team.LeaveNote("release", "", "human", "wait for QA"); err != nil || state(time.Now()) != "ready" {
+		t.Fatalf("the human's note starts it: %v %q", err, state(time.Now()))
+	}
+	ran("pool")
+	if got := state(time.Now()); got != "ready" {
+		t.Fatalf("a shift the pool cut short goes on: %q", got)
+	}
+	ran("error:crash")
+	if got := state(time.Now().Add(24 * time.Hour)); got != manualWait {
+		t.Fatalf("a shift that failed is not retried unasked: %q", got)
+	}
+	if err := team.RunNow("release"); err != nil || state(time.Now()) != "ready, retry 2/3" {
+		t.Fatalf("Run now starts it after a failure, as its retry: %v %q", err, state(time.Now()))
+	}
+}
+
 // The minutes around a shift count as its own only until a teammate's shift: the triage merging
 // a pull request right after the maintainer's shift wakes the maintainer.
 func TestATeammatesShiftEndsTheSlackAroundAShift(t *testing.T) {
