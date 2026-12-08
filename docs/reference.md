@@ -15,7 +15,12 @@ rota init                           # creates ~/.rota from the built-in template
 ## How it works
 
 `rota start` is the whole scheduler: one foreground process, no cron, no daemon, and one per machine (a
-second one refuses and says which runs, for which team folder). Every tick (hourly by default), and
+second one refuses and says which runs, for which team folder). While it runs it answers on a socket in
+the team folder, `.rota.sock`, which only your user may open. That it answers there is how the console, the
+pages, the menu bar and `rota status` know it runs, never a pid it once had, which after a reboot can be
+any other process's; and what you ask of it for now (Run now, stopping the shift, stopping it) goes to it
+there, answered at once, or refused while none answers, never left in the folder for one that may never
+start. Every tick (hourly by default), and
 whenever a shift ends, it takes the agents that are enabled, due (past their cooldown, or asked for),
 inside their hours and with fair share of the team pool left (or a share the others cannot use before
 the pool fills up again), and starts the one that has waited longest,
@@ -668,8 +673,10 @@ run, Leave a note…, its model and effort, Paused, Enabled and its work folder.
 and today's report; Pause or Resume team, Run next shift now, and Stop current shift while one runs, or
 Start organizer while it is off; and under More, Stop organizer, the team folder, the terminal command,
 Claude's usage and the hosts.
-The tray only reads the organizer's state file and acts through the same files and signals the CLI uses
-(`rota pause`, `unpause`, `kick`, `cancel`, `stop`). Quitting the tray stops an organizer it started.
+The tray acts as the CLI does: it asks the organizer at its socket whether it runs, for Run now, to stop
+the shift and to stop (`rota kick`, `cancel`, `stop`), and pauses and resumes through the team folder
+(`rota pause`, `unpause`). Quitting the tray stops an organizer it started, once the organizer that answers
+is that one.
 It needs the Xcode command line tools to build (cgo) and no Apple developer account.
 
 ## Watching a shift
@@ -816,8 +823,9 @@ left out. Nothing is dropped. Read it on the Reports page, also on your phone.
 
 ## Run now
 
-"Run now" on an agent (`rota kick <agent>`, the tray, `r` in the console) marks that agent due now: a
-file in `.run-now/` that says `human`, kept until its shift starts. The organizer runs it next, right
+"Run now" on an agent (`rota kick <agent>`, the tray, `r` in the console) asks the running organizer,
+which marks that agent due now: a file in `.run-now/` that says `human`, kept until its shift starts.
+While no organizer runs, Run now is refused and says so. The organizer runs it next, right
 after the running shift, with its interval, hours and retry wait skipped, and ahead of every agent
 waiting, even one a teammate asked for; the team pool still applies. Ask for several at once and all of
 them run, back to back, in the order you asked; nothing is dropped. If the pool is used up the agent waits

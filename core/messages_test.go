@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -188,8 +187,7 @@ func TestWhatCanGoWrongWithAMessage(t *testing.T) {
 	}
 
 	// once the agent's shift runs, the message is the shift's
-	os.MkdirAll(team.Path(steerDir), 0o755)
-	os.WriteFile(team.steerFile("rollout"), []byte(strconv.Itoa(os.Getpid())), 0o644)
+	atWork(t, team, "rollout")
 	if err := team.Unsend(fourth); err == nil || !strings.Contains(err.Error(), "is working") {
 		t.Fatalf("a message is taken back from a running shift: %v", err)
 	}

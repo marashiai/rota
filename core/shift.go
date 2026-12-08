@@ -180,14 +180,12 @@ func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, h *hu
 	// from here on a note for the agent is this shift's: in its brief, or sent to it while it runs.
 	// Under the inbox's lock: a message the human takes back is gone before the brief, or refused.
 	unlock, lockErr := t.lockInbox(a.Name)
-	if os.MkdirAll(t.Path(steerDir), 0o755) == nil {
-		os.WriteFile(t.steerFile(a.Name), []byte(strconv.Itoa(os.Getpid())), 0o644)
-	}
+	releaseSteer := t.holdSteer(a.Name)
 	os.Remove(t.talkFile(a.Name)) // no talk yet: one an earlier shift left is over
 	if lockErr == nil {
 		unlock()
 	}
-	defer os.Remove(t.steerFile(a.Name))
+	defer releaseSteer()
 	dropped, kept := t.dropUnlisted(a) // no shift works on a repository the agent no longer has
 	job, vars, read, err := t.brief(a, s)
 	if err != nil {

@@ -26,6 +26,7 @@ type Status struct {
 	NextTick   time.Time     `json:"next_tick,omitempty"` // the organizer's next look
 	Running    *Running      `json:"running,omitempty"`
 	Stale      bool          `json:"-"` // the organizer is alive but has not written for a while
+	Seen       time.Time     `json:"-"` // when the running organizer last wrote its snapshot
 }
 
 type Pool struct {
@@ -116,7 +117,7 @@ func (t *Team) Status(now time.Time) Status {
 	st := t.status(s)
 	st.UsageError = uerr
 	if live != nil {
-		st.Pid, st.StartedAt, st.Running, st.NextTick, st.Stale, st.Listen = live.Pid, live.StartedAt, live.Running, live.NextTick, live.Stale, live.Listen
+		st.Pid, st.StartedAt, st.Running, st.NextTick, st.Stale, st.Listen, st.Seen = live.Pid, live.StartedAt, live.Running, live.NextTick, live.Stale, live.Listen, live.Time
 	}
 	if r := st.Running; r != nil { // the agent at work leads the list; the others keep their order
 		if i := slices.IndexFunc(st.Agents, func(a AgentStatus) bool { return a.Name == r.Agent }); i > 0 {
@@ -343,7 +344,7 @@ func (st Status) Organizer() string {
 	case st.Pid == 0:
 		return "not running"
 	case st.Stale:
-		return fmt.Sprintf("running (pid %d) but silent since %s; was the machine asleep?", st.Pid, st.Time.Local().Format("Mon 15:04"))
+		return fmt.Sprintf("running (pid %d) but silent since %s; was the machine asleep?", st.Pid, st.Seen.Local().Format("Mon 15:04"))
 	case st.Paused:
 		return "paused"
 	case st.Held() != "":

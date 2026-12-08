@@ -259,7 +259,12 @@ func command(ctx context.Context, args []string, root, conf string, now time.Tim
 		return t.Unpause()
 	case "kick":
 		name, _ := arg(1, "")
-		return t.RunNow(name)
+		said, err := t.AskToRun(name, t.Status(now))
+		if err != nil {
+			return err
+		}
+		fmt.Println(said)
+		return nil
 	case "cancel":
 		return t.CancelShift("")
 	case "stop":

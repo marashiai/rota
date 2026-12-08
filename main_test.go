@@ -88,12 +88,26 @@ func TestTheCommands(t *testing.T) {
 			t.Errorf("rota %s shows a dollar value:\n%s", strings.Join(tc.args, " "), out)
 		}
 	}
-	for _, args := range [][]string{{"pause"}, {"unpause"}, {"kick", "alpha"}} {
+	for _, args := range [][]string{{"pause"}, {"unpause"}} {
 		if _, err := cli(t, root, args...); err != nil {
 			t.Errorf("rota %s: %v", args[0], err)
 		}
 	}
+	if _, err := cli(t, root, "kick", "alpha"); err == nil || !strings.Contains(err.Error(), "organizer is not running") {
+		t.Errorf("rota kick with no organizer says it cannot: %v", err)
+	}
 	tm, _ := core.Open(root, "rota.conf")
+	if tm.Asked()["alpha"] {
+		t.Error("a kick no organizer takes is left waiting")
+	}
+	stop, err := tm.StandIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli(t, root, "kick", "alpha"); err != nil || !strings.Contains(out, "alpha") {
+		t.Errorf("rota kick alpha: %v\n%s", err, out)
+	}
+	stop()
 	if !tm.Asked()["alpha"] || tm.Paused() {
 		t.Error("kick asks for alpha; unpause undoes pause")
 	}

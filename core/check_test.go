@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -75,8 +74,7 @@ func TestAShiftTheHumanTalksWithGoesOn(t *testing.T) {
 	was := runMinute
 	runMinute = 350 * time.Millisecond
 	defer func() { runMinute = was }()
-	os.MkdirAll(filepath.Dir(team.steerFile("developer")), 0o755)
-	os.WriteFile(team.steerFile("developer"), []byte(strconv.Itoa(os.Getpid())), 0o644) // its shift runs, steered
+	atWork(t, team, "developer") // its shift runs, steered
 	if err := team.saveTalk("developer", chatTalk{Open: true}); err != nil || !team.Talking("developer") {
 		t.Fatalf("a talk: %v", err)
 	}

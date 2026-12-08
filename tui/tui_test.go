@@ -665,6 +665,7 @@ func TestTheConsoleStatusLeadsWithTheRunningShift(t *testing.T) {
 	}
 	b, _ := json.Marshal(core.Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &core.Running{Agent: second, Host: "local", Since: time.Now().Add(-2 * time.Minute), Live: "Bash ls"}})
 	write(t, filepath.Join(root, ".state.json"), string(b))
+	organizerAnswers(t, root)
 	c.apply(loaded{t: c.t, st: c.t.Status(time.Now())})
 	got := screen(c)
 	live, agents := strings.Index(got, "Live"), strings.Index(got, "Agents")
@@ -850,4 +851,14 @@ func TestTheConsoleListsTheIssues(t *testing.T) {
 	if got = screen(c); !strings.Contains(got, "Issues · by priority · P1") || strings.Contains(got, "the newest") {
 		t.Fatalf("a choice made in the pages narrows the console:\n%s", got)
 	}
+}
+
+// organizerAnswers has this process answer as the team's organizer until the test ends.
+func organizerAnswers(t *testing.T, root string) {
+	t.Helper()
+	stop, err := (&core.Config{Root: root, File: "rota.conf"}).StandIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
 }

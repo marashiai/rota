@@ -35,7 +35,7 @@ type tray struct {
 	exe        string
 	t          *core.Team
 	problem    string           // why the team folder could not be read, shown in the menu
-	organizer  *os.Process      // an organizer the tray started, or the menu it replaced: stopped when it quits
+	organizer  int              // the pid of an organizer the tray started, or the menu it replaced: stopped when it quits, if it is still the organizer
 	self       *core.SelfUpdate // another rota installed in this one's place
 	web        *exec.Cmd        // an rota web the tray started: stopped when it quits
 	names      string           // the agents the menu was built for, in its order, each with whether it is on
@@ -75,10 +75,7 @@ func Run(ctx context.Context, root, conf, exe string, inBundle bool) (err error)
 	active = tr
 	if pid, err := strconv.Atoi(os.Getenv(organizerEnv)); err == nil { // the menu this one replaced started it
 		os.Unsetenv(organizerEnv)
-		if p, err := os.FindProcess(pid); err == nil && p.Signal(syscall.Signal(0)) == nil {
-			tr.organizer = p
-			go p.Wait() // still this process's child: reaped when it ends
-		}
+		tr.organizer = pid
 	}
 	if abs, err := filepath.Abs(root); err == nil {
 		tr.root = abs
@@ -99,7 +96,7 @@ func (tr *tray) ready(inBundle bool) {
 	}
 	tr.mu.Lock()
 	tr.build()
-	if tr.t.TrayAutostart && tr.t.Live() == nil {
+	if tr.t.TrayAutostart && tr.t.AwaitLive(3*time.Second) == nil { // one restarting with a new rota answers again within moments
 		tr.toggleOrganizer()
 	}
 	tr.mu.Unlock()
@@ -179,7 +176,7 @@ func (tr *tray) build() {
 			info.Disable()
 		}
 		m.item.AddSeparator()
-		tr.handle(m.item.AddSubMenuItem("Run now", "ahead of every agent you did not ask for: its interval and hours skipped; the team pool still applies"), func() { tr.t.RunNow(name) })
+		tr.handle(m.item.AddSubMenuItem("Run now", "ahead of every agent you did not ask for: its interval and hours skipped; the team pool still applies"), func() { tr.runNow(name) })
 		tr.handle(m.item.AddSubMenuItem("Latest run", "its report and transcript"), func() {
 			if trs := tr.t.Transcripts(name); len(trs) > 0 {
 				tr.openPage("/#run:" + filepath.Base(filepath.Dir(trs[0].Path)) + "/" + strings.TrimSuffix(filepath.Base(trs[0].Path), ".jsonl"))
@@ -238,9 +235,13 @@ func (tr *tray) build() {
 		}
 	})
 	tr.kick = systray.AddMenuItem("Run next shift now", "")
-	tr.handle(tr.kick, func() { tr.t.RunNow("") })
+	tr.handle(tr.kick, func() { tr.runNow("") })
 	tr.cancel = systray.AddMenuItem("Stop current shift", "")
-	tr.handle(tr.cancel, func() { tr.t.CancelShift("") })
+	tr.handle(tr.cancel, func() {
+		if err := tr.t.CancelShift(""); err != nil {
+			notify("rota-cancel", "Stop current shift", err.Error(), false)
+		}
+	})
 	systray.AddSeparator()
 	more := systray.AddMenuItem("More", "")
 	tr.stop = more.AddSubMenuItem("Stop organizer", "no shift runs until it starts again")
@@ -515,6 +516,13 @@ func check(item *systray.MenuItem, on bool) {
 	}
 }
 
+// runNow asks the organizer for the agent's shift, or the next for "", and says why when it cannot.
+func (tr *tray) runNow(name string) {
+	if err := tr.t.RequestRun(name); err != nil {
+		notify("rota-run-now", "Run now", err.Error(), false)
+	}
+}
+
 func (tr *tray) set(name, key, value string) { tr.t.SetAgent(name, map[string]string{key: value}) }
 
 func (tr *tray) toggleOrganizer() {
@@ -524,15 +532,13 @@ func (tr *tray) toggleOrganizer() {
 	}
 	tr.stopWeb() // the organizer serves the pages itself
 	if cmd, err := tr.t.StartOrganizer(tr.exe, false); err == nil {
-		tr.organizer = cmd.Process // stopped when the menu quits
+		tr.organizer = cmd.Process.Pid // stopped when the menu quits
 	}
 }
 
 func (tr *tray) quit() {
-	if p := tr.organizer; p != nil && p.Signal(syscall.SIGTERM) == nil {
-		for end := time.Now().Add(15 * time.Second); time.Now().Before(end) && p.Signal(syscall.Signal(0)) == nil; { // reaped once it ends
-			time.Sleep(100 * time.Millisecond)
-		}
+	if tr.ownsOrganizer(tr.t.Live()) {
+		tr.t.StopOrganizer() // waits until it has ended
 	}
 	tr.stopWeb()
 	systray.Quit()
@@ -543,6 +549,12 @@ func (tr *tray) stopWeb() {
 		tr.web.Process.Signal(syscall.SIGTERM)
 	}
 	tr.web = nil
+}
+
+// ownsOrganizer says whether the running organizer, as live has it, is the one this menu started
+// or took over: the organizer that answers has its pid, never a process that took the pid later.
+func (tr *tray) ownsOrganizer(live *core.Status) bool {
+	return live != nil && tr.organizer != 0 && live.Pid == tr.organizer
 }
 
 // organizerEnv hands an organizer the menu started to the menu that takes its place.
@@ -563,8 +575,8 @@ func (tr *tray) update() {
 		}
 	}
 	var env []string
-	if p := tr.organizer; p != nil && p.Signal(syscall.Signal(0)) == nil {
-		env = append(env, organizerEnv+"="+strconv.Itoa(p.Pid))
+	if tr.ownsOrganizer(tr.t.AwaitLive(3 * time.Second)) { // it may be restarting with the new rota too
+		env = append(env, organizerEnv+"="+strconv.Itoa(tr.organizer))
 	}
 	if bundle, ok := strings.CutSuffix(filepath.Dir(tr.exe), "/Contents/MacOS"); ok && strings.HasSuffix(bundle, ".app") {
 		// Opened as an app, it opens the new one as an app, which takes the organizer over, and

@@ -4,11 +4,11 @@
 package core
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -482,14 +482,8 @@ func (c *Config) kick() error { return os.WriteFile(c.kickFile(), nil, 0o644) }
 // AskToRun is RunNow as the console and the pages offer it: it refuses what cannot work and
 // says what happens next, by the given status.
 func (t *Team) AskToRun(name string, st Status) (string, error) {
-	if st.Pid == 0 {
-		return "", fmt.Errorf("the organizer is not running; start it first")
-	}
-	if a := t.Agent(name); a != nil && !a.Enabled {
-		return "", fmt.Errorf("%s is disabled; enable it first", name)
-	}
 	r := t.RunWait(name, st)
-	if err := t.RunNow(name); err != nil {
+	if err := t.RequestRun(name); err != nil {
 		return "", err
 	}
 	switch {
@@ -501,6 +495,17 @@ func (t *Team) AskToRun(name string, st Status) (string, error) {
 		return name + " is asked for: it starts after " + r.After + "'s shift, if it still may then", nil
 	}
 	return name + " asked to run now: it starts ahead of every agent you did not ask for", nil
+}
+
+// RequestRun is the human's Run now, which the running organizer takes: the agent's, or the next
+// eligible shift for "". It refuses what cannot work: a disabled agent, and any request while no
+// organizer answers, which would wait on disk for one that may never come.
+func (t *Team) RequestRun(name string) error {
+	if a := t.Agent(name); a != nil && !a.Enabled {
+		return fmt.Errorf("%s is disabled; enable it first", name)
+	}
+	_, err := t.call("/run", url.Values{"agent": {name}}, controlTimeout)
+	return err
 }
 
 // byHand is what a request to run now holds when the human made it.
@@ -584,29 +589,11 @@ func (c *Config) answered(agent string) { os.Remove(filepath.Join(c.askedDir(), 
 
 // CancelShift stops the running shift, agent's only when agent is not ""; the organizer goes on.
 func (t *Team) CancelShift(agent string) error {
-	st := t.Live()
-	switch {
-	case st == nil || st.Running == nil:
-		return errors.New("no shift is running")
-	case agent != "" && st.Running.Agent != agent:
-		return fmt.Errorf("%s is not working", agent)
+	_, err := t.call("/cancel", url.Values{"agent": {agent}}, controlTimeout)
+	if errors.Is(err, ErrNotRunning) {
+		return errors.New("no shift is running: the organizer is not running")
 	}
-	return writeWhole(t.cancelFile(), []byte(agent)) // named from the start: never read as any shift's
-}
-
-// Live is the running organizer's last snapshot, or nil when none runs. A live process that
-// has not written for over two minutes is marked Stale: the machine was probably asleep.
-func (c *Config) Live() *Status {
-	var st Status
-	b, err := os.ReadFile(c.Path(stateFile))
-	if err != nil || json.Unmarshal(b, &st) != nil || st.Pid == 0 || syscall.Kill(st.Pid, 0) != nil {
-		return nil
-	}
-	st.Stale = time.Since(st.Time) > 2*time.Minute
-	if c.Usage == "off" {
-		st.UsageError = "" // set off since the organizer's last look: nothing waits for it now
-	}
-	return &st
+	return err
 }
 
 // Stamp changes whenever what the pages show may have changed: the organizer's snapshot or
@@ -642,20 +629,21 @@ func (c *Config) Stamp() string {
 	return strconv.FormatUint(h.Sum64(), 36)
 }
 
-// StopOrganizer stops the running organizer (SIGTERM, like Ctrl-C) and waits up to ten
-// seconds for it to go: its running shift is recorded as interrupted.
+// StopOrganizer stops the running organizer, as Ctrl-C does, and waits until it has ended: its
+// running shift stopped and recorded, and its socket gone.
 func (t *Team) StopOrganizer() error {
-	live := t.Live()
-	if live == nil {
-		return fmt.Errorf("no organizer is running here")
-	}
-	if err := syscall.Kill(live.Pid, syscall.SIGTERM); err != nil {
+	if _, err := t.call("/stop", url.Values{}, controlTimeout); err != nil {
+		if errors.Is(err, ErrNotRunning) {
+			return fmt.Errorf("no organizer is running here")
+		}
 		return err
 	}
-	for i := 0; i < 50 && syscall.Kill(live.Pid, 0) == nil; i++ {
-		time.Sleep(200 * time.Millisecond)
+	for end := time.Now().Add(stopWait); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		if _, err := t.call("/ping", nil, pingTimeout); errors.Is(err, ErrNotRunning) {
+			return nil
+		}
 	}
-	return nil
+	return fmt.Errorf("the organizer was asked to stop and is still finishing after %s", stopWait)
 }
 
 // StartOrganizer runs exe start for this team in the background, its output appended to

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +23,7 @@ func talkTeam(t *testing.T) (*Team, *steering, *[]string) {
 	t.Cleanup(func() { talkLook = prev })
 	talkLook = 10 * time.Millisecond
 	_, team := chatTeam(t)
-	os.MkdirAll(team.Path(steerDir), 0o755)
-	os.WriteFile(team.steerFile("qa"), []byte(strconv.Itoa(os.Getpid())), 0o644) // qa is at work
+	atWork(t, team, "qa") // qa is at work
 	sent := &[]string{}
 	return team, &steering{t: team, agent: "qa", talks: true, read: map[string]bool{}}, sent
 }

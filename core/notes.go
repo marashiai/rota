@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -664,11 +665,37 @@ func (t *Team) LeaveNote(agent, ref, from, text string) error {
 }
 
 // Steerable says whether the agent's shift is running and takes notes: one left now reaches it
-// after its current step.
+// after its current step. It is while the process that runs the shift holds the lock on its steer
+// file (holdSteer): a lock ends with its process, so a file that a shift left behind, a crash or a
+// reboot, says nothing, where a pid in it could be any process's by then.
 func (c *Config) Steerable(agent string) bool {
-	b, err := os.ReadFile(c.steerFile(agent))
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
-	return err == nil && pid > 0 && syscall.Kill(pid, 0) == nil
+	f, err := os.Open(c.steerFile(agent))
+	if err != nil {
+		return false
+	}
+	defer f.Close() // lets a lock taken here go
+	return errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
+}
+
+// holdSteer marks the agent's shift as running and taking notes, until the function it returns:
+// its steer file, new, so that its time is when the shift began, locked by this process. The file
+// holds this process's pid, for a person who looks.
+func (c *Config) holdSteer(agent string) (release func()) {
+	path := c.steerFile(agent)
+	if os.MkdirAll(filepath.Dir(path), 0o755) != nil {
+		return func() {}
+	}
+	os.Remove(path) // one that an earlier shift left
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o644)
+	if err != nil {
+		return func() {}
+	}
+	syscall.Flock(int(f.Fd()), syscall.LOCK_EX) // waits out a moment's look of Steerable's
+	f.WriteString(strconv.Itoa(os.Getpid()))
+	return func() {
+		os.Remove(path) // first: no one finds the file while it is no longer held
+		f.Close()
+	}
 }
 
 func (c *Config) steerFile(agent string) string { return c.Path(filepath.Join(steerDir, agent)) }

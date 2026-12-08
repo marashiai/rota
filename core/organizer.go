@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -40,6 +41,15 @@ func Organize(ctx context.Context, root, conf string) error {
 	t.askToResume()           // a shift the last organizer could not record as interrupted, unless paused
 	o := &organizer{Config: t.Config, wake: make(chan time.Time, 1),
 		monitor: monitor{Config: t.Config, started: time.Now(), lastShift: map[string]time.Time{}}}
+	ctx, stop := context.WithCancel(ctx) // the human's stop, at the door, ends it as Ctrl-C does
+	defer stop()
+	o.write() // its first snapshot, there before it answers: Live reads it
+	ln, err := listenDoor(t.Config)
+	if err != nil {
+		return fmt.Errorf("the organizer cannot answer at %s: %w", t.sockPath(), err)
+	}
+	srv := t.serveDoor(ln, door{started: o.started, cancel: o.cancelShift, stop: stop})
+	defer srv.Close() // last: it answers until it has ended, its shift recorded
 	var self *selfWatch
 	if exe, err := os.Executable(); err == nil {
 		self = watchSelf(exe)
@@ -567,6 +577,23 @@ func (o *organizer) takeUpdate(now time.Time) {
 
 // watch polls the control files every two seconds and writes a heartbeat every 30, so the
 // snapshot is fresh within seconds of the machine waking up.
+// cancelShift stops the running shift: agent's only, when agent is not "", as a request names the
+// agent whose shift it stops, and one that started since is not it.
+func (o *organizer) cancelShift(agent string) error {
+	o.mu.Lock()
+	stop, running := o.cancel, o.running
+	o.mu.Unlock()
+	switch {
+	case running == nil || stop == nil:
+		return errors.New("no shift is running")
+	case agent != "" && running.Agent != agent:
+		return fmt.Errorf("%s is not working", agent)
+	}
+	logf("shift cancelled by the operator")
+	stop(errOperatorCancel)
+	return nil
+}
+
 func (o *organizer) watch(ctx context.Context) {
 	beat := time.Now()
 	for {
@@ -579,15 +606,8 @@ func (o *organizer) watch(ctx context.Context) {
 			beat = time.Now()
 			o.write()
 		}
-		if who, err := os.ReadFile(o.cancelFile()); err == nil && os.Remove(o.cancelFile()) == nil {
-			o.mu.Lock()
-			stop, running := o.cancel, o.running
-			o.mu.Unlock()
-			// a request names the agent whose shift it stops: one that started since is not it
-			if stop != nil && (len(who) == 0 || running != nil && running.Agent == strings.TrimSpace(string(who))) {
-				logf("shift cancelled by the operator")
-				stop(errOperatorCancel)
-			}
+		if who, err := os.ReadFile(o.cancelFile()); err == nil && os.Remove(o.cancelFile()) == nil { // from a rota before the door
+			o.cancelShift(strings.TrimSpace(string(who)))
 		}
 		o.takeUpdate(time.Now()) // a new rota: the running shift stops between steps and resumes in it
 		if _, err := os.Stat(o.kickFile()); err == nil {

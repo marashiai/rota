@@ -45,8 +45,7 @@ func TestTheHumanWritesTheTeamOrAnAgent(t *testing.T) {
 	if m := lastChat(t, team); m.From != "you" || m.To != "" || m.Text != "What is everyone doing?" || m.ID == "" {
 		t.Fatalf("kept: %+v", m)
 	}
-	os.MkdirAll(team.Path(steerDir), 0o755)
-	os.WriteFile(team.steerFile("qa"), []byte(strconv.Itoa(os.Getpid())), 0o644) // qa is at work
+	atWork(t, team, "qa") // qa is at work
 	if _, err := team.ChatSend("@qa why did the stack not start?", wake); err != nil || woken != 1 {
 		t.Fatalf("to qa: %v, woken %d", err, woken)
 	}
@@ -102,8 +101,7 @@ func TestTheHumanWritesTheTeamOrAnAgent(t *testing.T) {
 // as said before it named the agent, or the Team's.
 func TestEachChatIsItsOwn(t *testing.T) {
 	_, team := chatTeam(t)
-	os.MkdirAll(team.Path(steerDir), 0o755)
-	os.WriteFile(team.steerFile("qa"), []byte(strconv.Itoa(os.Getpid())), 0o644) // qa is at work
+	atWork(t, team, "qa") // qa is at work
 	if m, err := team.ChatSendTo("qa", "why is the stack down?", nil); err != nil || m.To != "qa" || m.With() != "qa" {
 		t.Fatalf("in qa's chat: %+v %v", m, err)
 	}
@@ -1566,11 +1564,11 @@ func TestWhoIsOnlineInTheChat(t *testing.T) {
 	next := time.Now().Add(3 * time.Hour)
 	write(t, filepath.Join(root, ".state.json"), fmt.Sprintf(`{"time":%q,"pid":%d,"agents":[{"name":"dev","enabled":true,"state":"due","next_run":%q},{"name":"qa","enabled":true,"state":"ready"}]}`,
 		time.Now().Format(time.RFC3339), os.Getpid(), next.Format(time.RFC3339)))
+	organizerAnswers(t, team.Config)
 	if ps := team.ChatPresence(time.Now()); ps[0].Name != "dev" || ps[0].Note != "not its turn: next run "+next.Local().Format("Mon 15:04") || ps[1].Note != "not its turn yet: ready to run" {
 		t.Fatalf("both offline: %+v", ps)
 	}
-	os.MkdirAll(team.Path(steerDir), 0o755)
-	os.WriteFile(team.steerFile("qa"), []byte(strconv.Itoa(os.Getpid())), 0o644) // qa is at work
+	atWork(t, team, "qa") // qa is at work
 	if ps := team.ChatPresence(time.Now()); ps[0].Name != "qa" || !ps[0].Online || ps[1].Online {
 		t.Fatalf("qa online, first: %+v", ps)
 	}
@@ -1594,6 +1592,7 @@ func TestWhatHoldsTheTeamHoldsEachAgent(t *testing.T) {
 		t.Errorf("silent: %v", w)
 	}
 	write(t, filepath.Join(root, ".state.json"), fmt.Sprintf(`{"time":%q,"pid":%d,"paused":true,"agents":[{"name":"dev","enabled":true,"state":"ready"}]}`, time.Now().Format(time.RFC3339), os.Getpid()))
+	organizerAnswers(t, team.Config)
 	for _, p := range team.ChatPresence(time.Now()) {
 		if p.Name == "dev" && p.Note != "the team is paused" {
 			t.Errorf("paused team: %+v", p)
@@ -1625,8 +1624,7 @@ func TestRotaSaysWhenAnAgentAnswers(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.agent, got, c.says)
 		}
 	}
-	os.MkdirAll(team.Path(steerDir), 0o755)
-	os.WriteFile(team.steerFile("ops"), []byte(strconv.Itoa(os.Getpid())), 0o644) // at work on another machine
+	atWork(t, team, "ops") // at work on another machine
 	if m, err := team.ChatSendTo("ops", "how far are you?", nil); err != nil || lastChat(t, team).ID == m.ID || lastChat(t, team).Text != "ops is at work on another machine, away from the chat: it gets your words after the step it is on, and answers you here as that shift ends." {
 		t.Fatalf("at work elsewhere: %+v %v", lastChat(t, team), err)
 	}

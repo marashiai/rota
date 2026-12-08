@@ -464,6 +464,7 @@ func TestATranscriptStillRunsAfterAResult(t *testing.T) {
 	}
 	b, _ := json.Marshal(core.Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &core.Running{Agent: "beta", Host: "local", Since: start}})
 	write(t, filepath.Join(root, ".state.json"), string(b))
+	organizerAnswers(t, root)
 	json.Unmarshal([]byte(get(t, srv, "/api/run?id="+url.QueryEscape(id))), &run)
 	if !run.Running || run.Status != "running" {
 		t.Fatalf("the organizer still runs it after its result: %+v", run)
@@ -477,6 +478,7 @@ func TestEveryPageSaysTheTeamIsOnHold(t *testing.T) {
 	write(t, filepath.Join(root, "rota.conf"), strings.Replace(string(conf), "usage: off", "usage: on", 1))
 	b, _ := json.Marshal(core.Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), UsageError: "usage endpoint: HTTP 401: token expired"})
 	write(t, filepath.Join(root, ".state.json"), string(b))
+	organizerAnswers(t, root)
 	if body := get(t, srv, "/api/team"); !strings.Contains(body, `"title":"The team is on hold"`) || !strings.Contains(body, `"state":"held"`) {
 		t.Fatalf("the team's page says it is on hold: %s", body)
 	}
@@ -732,6 +734,22 @@ func TestThePagesControlTheTeam(t *testing.T) {
 	if _, said := act(url.Values{"action": {"run"}, "arg": {"alpha"}}); !strings.Contains(said, "organizer is not running") {
 		t.Fatalf("run now says why it cannot: %q", said)
 	}
+	if len(tm.Asked()) != 0 {
+		t.Fatalf("a Run now nobody takes is left waiting: %v", tm.Asked())
+	}
+	func() { // an organizer that answers takes it
+		stop, err := tm.StandIn()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		if code, said := act(url.Values{"action": {"run"}, "arg": {"alpha"}}); code != 200 || !strings.Contains(said, "alpha") || !tm.Asked()["alpha"] {
+			t.Fatalf("run now, taken: %d %q %v", code, said, tm.Asked())
+		}
+		if code, said := act(url.Values{"action": {"cancel"}, "arg": {"alpha"}}); code != 400 || !strings.Contains(said, "no shift is running") {
+			t.Fatalf("a cancel with no shift: %d %q", code, said)
+		}
+	}()
 	if code, said := act(url.Values{"action": {"team-set"}, "text": {`{"team_pct":"15"}`}}); code != 200 || !strings.Contains(said, "within seconds") {
 		t.Fatalf("a team setting: %d %s", code, said)
 	}
@@ -1174,6 +1192,7 @@ func TestTheTeamsPagesInTheApp(t *testing.T) {
 	}
 	// an agent added while the organizer runs, which it has not looked at yet: its page, no runs
 	write(t, filepath.Join(root, ".state.json"), fmt.Sprintf(`{"time":%q,"pid":%d,"agents":[{"name":"alpha","enabled":true,"state":"ready"}]}`, time.Now().Format(time.RFC3339), os.Getpid()))
+	organizerAnswers(t, root)
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: true\n---\nBeta.\n")
 	if body := get(t, srv, "/api/agent?name=beta"); !strings.Contains(body, `"name":"beta"`) || !strings.Contains(body, `"runList":[]`) {
 		t.Fatalf("a new agent's page: %s", body)
@@ -1569,4 +1588,14 @@ func TestTheTeamChatInTheApp(t *testing.T) {
 	if again.StatusCode != http.StatusNotModified {
 		t.Fatalf("the same chat is sent again: %d", again.StatusCode)
 	}
+}
+
+// organizerAnswers has this process answer as the team's organizer until the test ends.
+func organizerAnswers(t *testing.T, root string) {
+	t.Helper()
+	stop, err := (&core.Config{Root: root, File: "rota.conf"}).StandIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
 }

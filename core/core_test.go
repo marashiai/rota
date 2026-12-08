@@ -2420,6 +2420,7 @@ func TestTheRunningAgentLeadsTheStatus(t *testing.T) {
 	last := before[strings.LastIndex(before, " ")+1:]
 	b, _ := json.Marshal(Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &Running{Agent: last, Host: "local", Since: time.Now()}})
 	write(t, team.Path(stateFile), string(b))
+	organizerAnswers(t, team.Config)
 	if got, want := names(), last+" "+strings.TrimSuffix(before, " "+last); got != want {
 		t.Fatalf("the running agent first, then the others as before (%s): %s", before, got)
 	}
@@ -2433,17 +2434,15 @@ func TestASilentButLiveOrganizerIsReportedNotHidden(t *testing.T) {
 	old := Status{Time: time.Now().Add(-5 * time.Hour), Pid: os.Getpid(), StartedAt: time.Now().Add(-6 * time.Hour)}
 	b, _ := json.Marshal(old)
 	os.WriteFile(team.Path(stateFile), b, 0o644)
-	if live := team.Live(); live == nil || !live.Stale {
-		t.Fatalf("a live pid with an old snapshot is stale: %+v", live)
-	}
-	if st := team.Status(time.Now()); !strings.Contains(st.Organizer(), "silent since") {
-		t.Fatalf("the status says the organizer is silent: %q", st.Organizer())
-	}
-	old.Pid = 999999
-	b, _ = json.Marshal(old)
-	os.WriteFile(team.Path(stateFile), b, 0o644)
 	if team.Live() != nil {
-		t.Fatal("a dead pid reads as not running")
+		t.Fatal("a snapshot with a live pid and no organizer to answer reads as running")
+	}
+	organizerAnswers(t, team.Config)
+	if live := team.Live(); live == nil || !live.Stale {
+		t.Fatalf("an organizer that answers with an old snapshot is stale: %+v", live)
+	}
+	if st, want := team.Status(time.Now()), "silent since "+old.Time.Local().Format("Mon 15:04"); !strings.Contains(st.Organizer(), want) {
+		t.Fatalf("the status says since when the organizer is silent, %q: %q", want, st.Organizer())
 	}
 }
 
@@ -2570,6 +2569,11 @@ func TestAnUnreadableUsageHoldsTheTeamVisibly(t *testing.T) {
 	}
 	o := &organizer{Config: team.Config, monitor: monitor{Config: team.Config, started: time.Now(), lastShift: map[string]time.Time{}}}
 	o.look(context.Background(), team, false, false)
+	gone, err := team.StandIn() // the organizer that looked answers
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gone()
 	st := team.Status(time.Now())
 	if st.Held() != heldText || st.Organizer() != "on hold: "+heldText || !strings.Contains(st.UsageError, "HTTP 401: token expired") {
 		t.Fatalf("the status says the team is on hold and why: %q %q", st.Organizer(), st.UsageError)
@@ -2588,7 +2592,7 @@ func TestAnUnreadableUsageHoldsTheTeamVisibly(t *testing.T) {
 	if st := open(t, root).Status(time.Now()); st.Held() != "" || st.UsageError != "" {
 		t.Fatalf("usage set off clears the hold before the organizer looks again: %q", st.Organizer())
 	}
-	os.Remove(team.Path(stateFile))
+	gone()
 	if st := team.Status(time.Now()); st.Held() != "" || st.UsageError == "" {
 		t.Fatalf("without an organizer nothing is on hold, but the error still shows: %q %q", st.Held(), st.UsageError)
 	}
@@ -4449,8 +4453,7 @@ func TestANewRotaStopsTheRunningShiftBetweenItsSteps(t *testing.T) {
 
 		shift()
 		o.step(Event{Kind: "start"})
-		os.MkdirAll(team.Path(steerDir), 0o755)
-		os.WriteFile(team.steerFile("qa"), []byte(strconv.Itoa(os.Getpid())), 0o644)
+		atWork(t, team, "qa")
 		team.saveTalk("qa", chatTalk{Open: true, Since: time.Now(), Last: time.Now()})
 		o.running = &Running{Agent: "qa"}
 		stopped(0, "a talk with the human is not cut short")
