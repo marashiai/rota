@@ -895,7 +895,7 @@ function discardNow() {
 function teamSettings() {
   const T = TEAM.settings;
   if (!T) return `<div class="gh2">Team</div><div class="card"><div class="fld"><span class="small">${TEAM.error ? esc(TEAM.error) : 'Loading…'}</span></div></div>`;
-  const phone = T.web === 'tailscale';
+  const phone = T.web === 'tailscale' || !!T.phone; // or at an address web names, such as a VPN's
   return `<div class="gh2">Team</div><div class="card">
     <button class="fld fbud" data-adv="The team pool"><div class="trow"><span>Budget</span><b>${esc(T.teamPct)}% of your Claude plan</b></div>
       ${T.budget ? `<div class="meter"><i style="width:${+T.fill || 0}%"></i></div><div class="small">${esc(T.budget)} · ${T.pacing === 'daily' ? 'a seventh of the week each day' : 'by the week'}</div>` : ''}</button>

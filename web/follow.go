@@ -29,7 +29,7 @@ var offTailnetRetry = 30 * time.Second
 // changes. It returns when ctx ends, with the pages stopped.
 func Follow(ctx context.Context, root, conf string, always bool, say func(string)) {
 	type place struct {
-		web  string
+		web  core.Pages
 		port int
 	}
 	var (
@@ -101,9 +101,9 @@ func Follow(ctx context.Context, root, conf string, always bool, say func(string
 			stop, stopped, serving = cancel, done, true
 			go func(p place) {
 				defer close(done)
-				serveRetrying(sctx, root, conf, p.port, p.web == "tailscale", say)
+				serveRetrying(sctx, root, conf, p.port, p.web, say)
 			}(at)
-			tell("pages at " + c.WebURL("/") + tailnetPages(c, at.web == "tailscale"))
+			tell("pages at " + c.WebURL("/") + elsewhere(c, at.web))
 		}
 		select {
 		case <-ctx.Done():
@@ -161,9 +161,9 @@ func leaveTailnet(leave map[int]bool, refused map[int]string, warned *string) {
 
 // serveRetrying serves the pages until ctx ends. While another rota serves them on the port, as
 // rota web or the menu bar's does, it says so once and takes over when that one stops.
-func serveRetrying(ctx context.Context, root, conf string, port int, tailnet bool, say func(string)) {
+func serveRetrying(ctx context.Context, root, conf string, port int, web core.Pages, say func(string)) {
 	for warned := false; ctx.Err() == nil; {
-		err := Serve(ctx, root, conf, port, tailnet)
+		err := Serve(ctx, root, conf, port, web)
 		if err == nil || !errors.Is(err, syscall.EADDRINUSE) {
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "warn: web:", err)
@@ -181,13 +181,19 @@ func serveRetrying(ctx context.Context, root, conf string, port int, tailnet boo
 	}
 }
 
-// tailnetPages is where the human's other devices open the pages, when they are on the tailnet.
-func tailnetPages(c *core.Config, tailnet bool) string {
+// elsewhere is where the human's other devices open the pages, when web serves them beyond this
+// machine.
+func elsewhere(c *core.Config, web core.Pages) string {
+	ip := web.IP()
 	switch {
-	case !tailnet:
-		return ""
-	case core.TailscaleIP() == "":
+	case web == "tailscale" && core.TailscaleIP() == "":
 		return ", and at this machine's Tailscale address once it has one"
+	case web == "tailscale":
+		return ", and on your Tailscale devices at " + c.PagesURL("/")
+	case ip == nil:
+		return ""
+	case ip.IsUnspecified():
+		return fmt.Sprintf(", and at port %d of every address this machine has", c.WebPort)
 	}
-	return ", and on your Tailscale devices at " + c.PagesURL("/")
+	return ", and at " + c.PagesURL("/") + " while this machine has that address"
 }

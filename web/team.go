@@ -64,7 +64,7 @@ type apiSettings struct {
 	Repos   []string   `json:"repos"` // the team's, default_repos, in the file's order
 	Own     []apiOwn   `json:"own"`   // the agents that work on a list of their own instead
 	Web     string     `json:"web"`
-	Phone   string     `json:"phone,omitempty"` // where a phone opens the pages, while they are on the tailnet
+	Phone   string     `json:"phone,omitempty"` // where a phone opens the pages, while they are served beyond this machine
 	TeamPct string     `json:"teamPct"`
 	Pacing  string     `json:"pacing"`
 	Budget  string     `json:"budget,omitempty"`
@@ -79,7 +79,7 @@ func (s *site) settingsJSON(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	set, h := t.Settings(), headerOf(t)
-	out := apiSettings{Fields: []apiField{}, Repos: append([]string{}, t.Def.Repos...), Own: []apiOwn{}, Web: t.Web, TeamPct: strconv.FormatFloat(t.TeamPct, 'f', -1, 64), Pacing: t.Pacing,
+	out := apiSettings{Fields: []apiField{}, Repos: append([]string{}, t.Def.Repos...), Own: []apiOwn{}, Web: string(t.Web), TeamPct: strconv.FormatFloat(t.TeamPct, 'f', -1, 64), Pacing: t.Pacing,
 		Budget: h.Budget, Fill: h.Fill, Version: Version}
 	for _, f := range core.ConfigFields {
 		out.Fields = append(out.Fields, apiField{Key: f.Key, Label: or(f.Label, f.Key), Section: f.Section, Help: f.Help, Kind: f.Kind,
@@ -90,8 +90,8 @@ func (s *site) settingsJSON(w http.ResponseWriter, r *http.Request) {
 			out.Own = append(out.Own, apiOwn{Name: a.Name, On: a.Enabled, Repos: append([]string{}, a.Repos...)})
 		}
 	}
-	if t.Web == "tailscale" {
-		out.Phone = t.PagesURL("/")
+	if u := t.PagesURL("/"); u != t.WebURL("/") {
+		out.Phone = u
 	}
 	writeJSON(w, r, out)
 }

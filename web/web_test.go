@@ -369,6 +369,60 @@ func TestTheTailscaleAddressIsServed(t *testing.T) {
 	}
 }
 
+// web may name an address of this machine's, such as its address on a VPN: the pages are served
+// there too while the machine has it, and 0.0.0.0 is every address it has; an address it lacks
+// leaves them on this machine only. Links other devices open use the address. A value that is no
+// address is refused, and local is 127.0.0.1's other name.
+func TestThePagesAreServedAtTheAddressWebNames(t *testing.T) {
+	other := "" // an address of this machine's other than loopback
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
+			other = n.IP.String()
+			break
+		}
+	}
+	if other == "" {
+		t.Skip("this machine has no address but loopback")
+	}
+	root, _ := team(t)
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	serves := func(ip string) bool {
+		c := http.Client{Timeout: time.Second}
+		resp, err := c.Get("http://" + net.JoinHostPort(ip, strconv.Itoa(port)) + "/")
+		if err == nil {
+			resp.Body.Close()
+		}
+		return err == nil && resp.StatusCode == 200
+	}
+	for _, web := range []core.Pages{core.Pages(other), "0.0.0.0", "192.0.2.1"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- Serve(ctx, root, "rota.conf", port, web) }()
+		want := web != "192.0.2.1"
+		for end := time.Now().Add(5 * time.Second); !serves("127.0.0.1") || serves(other) != want; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				cancel()
+				t.Fatalf("web %s: served on this machine %v, at %s %v, want %v", web, serves("127.0.0.1"), other, serves(other), want)
+			}
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := core.Config{Web: core.Pages(other), WebPort: 7900}
+	if got := c.PagesURL("/x"); got != "http://"+other+":7900/x" {
+		t.Fatalf("links use the address: %s", got)
+	}
+	var p core.Pages
+	if p.UnmarshalText([]byte("tailscal")) == nil || p.UnmarshalText([]byte(" Local ")) != nil || p != "local" || p.IP() != nil {
+		t.Fatalf("web is local, tailscale, off or an address: %q", p)
+	}
+}
+
 func TestServeStopsWithItsContext(t *testing.T) {
 	root, _ := team(t)
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
@@ -376,7 +430,7 @@ func TestServeStopsWithItsContext(t *testing.T) {
 	ln.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, root, "rota.conf", port, false) }()
+	go func() { done <- Serve(ctx, root, "rota.conf", port, "local") }()
 	time.Sleep(200 * time.Millisecond)
 	if resp, err := http.Get("http://" + addr(port) + "/"); err != nil || resp.StatusCode != 200 {
 		t.Fatalf("served: %v", err)

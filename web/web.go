@@ -39,15 +39,16 @@ var Version = "dev"
 
 func addr(port int) string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) }
 
-// tailnetCheck is how often the pages look for this machine's Tailscale address.
-const tailnetCheck = 30 * time.Second
+// addressCheck is how often the pages look for the address they are served at besides this
+// machine's own: its Tailscale address, or the one web names.
+const addressCheck = 30 * time.Second
 
 // liveCheck is how often a live page's connection looks for a change; tests shorten it.
 var liveCheck = time.Second
 
-// Serve serves the pages on this machine, on port, until ctx ends; with tailnet, also at its
-// Tailscale address, for the human's phone and other devices.
-func Serve(ctx context.Context, root, conf string, port int, tailnet bool) error {
+// Serve serves the pages on this machine, on port, until ctx ends; also at its Tailscale address
+// or the address web names, for the human's phone and other devices.
+func Serve(ctx context.Context, root, conf string, port int, web core.Pages) error {
 	srv := &http.Server{Addr: addr(port), Handler: Handler(root, conf, port), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second,
 		DisableGeneralOptionsHandler: true} // OPTIONS * goes through the host check too
 	ln, err := net.Listen("tcp", srv.Addr)
@@ -69,15 +70,18 @@ func Serve(ctx context.Context, root, conf string, port int, tailnet bool) error
 			}
 		}
 	}()
-	tailnetDone := make(chan struct{})
-	if tailnet {
-		go func() { defer close(tailnetDone); serveTailnet(ctx, srv, port) }()
-	} else {
-		close(tailnetDone)
+	alsoDone := make(chan struct{})
+	switch {
+	case web == "tailscale":
+		go func() { defer close(alsoDone); serveTailnet(ctx, srv, port) }()
+	case web.IP() != nil:
+		go func() { defer close(alsoDone); serveAddress(ctx, srv, port, web.IP()) }()
+	default:
+		close(alsoDone)
 	}
 	err = srv.Serve(ln)
 	cancel()
-	<-tailnetDone // it set nothing up on the tailnet that outlives the pages: what follows may take them off it
+	<-alsoDone // it set nothing up on the tailnet that outlives the pages: what follows may take them off it
 	if err != http.ErrServerClosed && ctx.Err() == nil {
 		return err
 	}
@@ -87,8 +91,7 @@ func Serve(ctx context.Context, root, conf string, port int, tailnet bool) error
 // serveTailnet serves srv at this machine's Tailscale address too, and follows the address
 // as Tailscale comes up, goes down or changes it. Closing srv closes its listener.
 func serveTailnet(ctx context.Context, srv *http.Server, port int) {
-	var ln net.Listener
-	bound, warned, said := "", "", ""
+	at, said := alsoAt{srv: srv, port: port}, ""
 	for ctx.Err() == nil {
 		if err := core.ServeTailscaleHTTPS(ctx, port); err != nil && ctx.Err() == nil { // a phone allows notifications only over HTTPS
 			if err.Error() != said { // say it once; it is retried
@@ -99,27 +102,76 @@ func serveTailnet(ctx context.Context, srv *http.Server, port int) {
 			said = u
 			fmt.Printf("%s pages over HTTPS at %s/\n", time.Now().Format("15:04"), u)
 		}
-		if ip := core.TailscaleIP(); ip != bound {
-			if ln != nil {
-				ln.Close()
-				ln, bound = nil, ""
-			}
-			if ip != "" { // never every interface
-				if l, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(port))); err == nil {
-					ln, bound, warned = l, ip, ""
-					go srv.Serve(l)
-				} else if err.Error() != warned { // say it once; it is retried
-					warned = err.Error()
-					fmt.Fprintln(os.Stderr, "warn: pages at the Tailscale address:", err)
-				}
-			}
+		at.move(core.TailscaleIP()) // never every interface
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(addressCheck):
+		}
+	}
+}
+
+// serveAddress serves srv at ip too while this machine has that address, as one a VPN gives it
+// only while it is connected; 0.0.0.0 is every address. A listener is closed when its address
+// goes, and opened again when it comes back. Closing srv closes its listener.
+func serveAddress(ctx context.Context, srv *http.Server, port int, ip net.IP) {
+	at := alsoAt{srv: srv, port: port}
+	for ctx.Err() == nil {
+		if ip.IsUnspecified() || hasAddress(ip) {
+			at.move(ip.String())
+		} else {
+			at.move("")
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(tailnetCheck):
+		case <-time.After(addressCheck):
 		}
 	}
+}
+
+// hasAddress says whether one of this machine's interfaces has ip.
+func hasAddress(ip net.IP) bool {
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// alsoAt serves srv at one address besides this machine's own.
+type alsoAt struct {
+	srv           *http.Server
+	port          int
+	ln            net.Listener
+	bound, warned string
+}
+
+// move serves the pages at ip instead, or at no other address for "". An address that cannot
+// be bound is said once and tried again at the next move.
+func (a *alsoAt) move(ip string) {
+	if ip == a.bound {
+		return
+	}
+	if a.ln != nil {
+		a.ln.Close()
+		a.ln, a.bound = nil, ""
+	}
+	if ip == "" {
+		return
+	}
+	l, err := net.Listen("tcp", net.JoinHostPort(ip, strconv.Itoa(a.port)))
+	if err != nil {
+		if err.Error() != a.warned {
+			a.warned = err.Error()
+			fmt.Fprintf(os.Stderr, "warn: pages at %s: %v\n", ip, err)
+		}
+		return
+	}
+	a.ln, a.bound, a.warned = l, ip, ""
+	go a.srv.Serve(l)
 }
 
 type site struct {

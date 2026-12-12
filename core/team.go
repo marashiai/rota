@@ -675,7 +675,8 @@ func (t *Team) StartOrganizer(exe string, detach bool) (*exec.Cmd, error) {
 func (c *Config) WebAddr() string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(c.WebPort)) }
 
 // PagesURL is a page's address for links that other devices open too: at this machine's
-// Tailscale address when the pages are served there, else on this machine.
+// Tailscale address, or the address web names, when the pages are served there, else on this
+// machine.
 func (c *Config) PagesURL(path string) string {
 	if c.Web == "tailscale" {
 		if u := TailscaleHTTPS(c.WebPort); u != "" { // a phone allows notifications only there
@@ -684,6 +685,9 @@ func (c *Config) PagesURL(path string) string {
 		if ip := TailscaleIP(); ip != "" {
 			return "http://" + net.JoinHostPort(ip, strconv.Itoa(c.WebPort)) + path
 		}
+	}
+	if ip := c.Web.IP(); ip != nil && !ip.IsUnspecified() { // 0.0.0.0 names no address to link to
+		return "http://" + net.JoinHostPort(ip.String(), strconv.Itoa(c.WebPort)) + path
 	}
 	return c.WebURL(path)
 }

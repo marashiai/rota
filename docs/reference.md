@@ -599,6 +599,14 @@ their evidence (`{pages}` in a role) use it. With `web: local` or `off` they are
 Tailscale still serves them, as an earlier setting left it, rota has it stop and asks again until it has;
 while Tailscale refuses, the pages are not served at all.
 
+`web` may also be an IP address of this machine's, such as its address on a VPN: the pages are then
+served there too while the machine has that address, and the agents' links use it. They look for it every
+30 seconds, so they appear there within a minute of the VPN connecting and leave when it disconnects;
+`rota start` says where. `0.0.0.0` serves them at every address the machine has, on every network it
+joins, and `local` is `127.0.0.1` by another name. As with `local`, they are not on the tailnet. There is
+no login here either: anyone who reaches the address can use them, so let the network's firewall decide
+who does.
+
 With `web: tailscale`, rota also has Tailscale serve the pages over HTTPS at this machine's tailnet name
 (`tailscale serve`, with Tailscale's certificate; MagicDNS and HTTPS certificates must be on for the
 tailnet), and the agents' links use that address. Something else Tailscale already serves on port 443 is
