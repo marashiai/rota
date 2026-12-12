@@ -76,7 +76,7 @@ func (r Run) Row() []string {
 		if !r.HasPct {
 			return ""
 		}
-		return fmt.Sprintf("%.1f", v)
+		return fmt.Sprintf("%.2f", v) // a shift's part of a rise is often a fraction of a percent
 	}
 	return []string{r.Time.Format(time.RFC3339), r.Agent, strconv.Itoa(r.Turns), strconv.Itoa(r.Seconds), r.Session, r.Status,
 		strconv.Itoa(r.In), strconv.Itoa(r.Out), strconv.Itoa(r.CacheRead), strconv.Itoa(r.CacheWrite),

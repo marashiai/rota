@@ -250,7 +250,7 @@ func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, h *hu
 	}
 	watched := make(chan struct{})
 	if u != nil && !force {
-		go func() { t.watchPool(sctx, a.Name, u, s.pool, s.used, stop); close(watched) }()
+		go func() { t.watchPool(sctx, a, u, s.pool, s.used, stop); close(watched) }()
 	} else {
 		close(watched)
 	}
@@ -310,10 +310,10 @@ func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, h *hu
 }
 
 // watchPool stops a running shift when the team pool runs out: it reads the weekly window as
-// often as nextPoolCheck says, and stops the shift once its rise reaches what the pool had left
-// (pool, of which before was used when it started). Claude
-// reports whole percents, so this is the pool to the nearest percent.
-func (t *Team) watchPool(ctx context.Context, agent string, start *Usage, pool, before float64, stop context.CancelCauseFunc) {
+// often as nextPoolCheck says, and stops the shift once its part of the rise reaches what the
+// pool had left (pool, of which before was used when it started). Claude reports whole
+// percents, so this is the pool to the nearest percent.
+func (t *Team) watchPool(ctx context.Context, a *Agent, start *Usage, pool, before float64, stop context.CancelCauseFunc) {
 	left, used := pool-before, 0.0
 	for {
 		select {
@@ -325,8 +325,8 @@ func (t *Team) watchPool(ctx context.Context, agent string, start *Usage, pool, 
 		if err != nil {
 			continue // a missed reading is no reason to stop the shift
 		}
-		if used = u.Weekly - start.Weekly; used >= left {
-			fmt.Printf("%s [%s] team pool used up (%.0f%% of it this shift, %.0f%% was left), stopping the shift\n", time.Now().Format("15:04"), agent, t.OfPool(used), t.OfPool(left))
+		if used = t.shiftRise(a, start, u); used >= left {
+			fmt.Printf("%s [%s] team pool used up (%.0f%% of it this shift, %.0f%% was left), stopping the shift\n", time.Now().Format("15:04"), a.Name, t.OfPool(used), t.OfPool(left))
 			stop(errPoolUsed)
 			return
 		}
@@ -389,7 +389,7 @@ func (t *Team) outcome(ctx, sctx context.Context, a *Agent, res Result, s *sched
 			fmt.Fprintln(os.Stderr, "warn: usage after shift:", err)
 		} else {
 			r.HasPct, r.PctAfter, r.SessAfter = true, after.Weekly, after.Session
-			r.PctUsed = max(0, after.Weekly-u.Weekly) // the rolling window may drop old usage meanwhile
+			r.PctUsed = t.shiftRise(a, u, after)
 		}
 	}
 	if r.Status != "ok" && !haveResult {

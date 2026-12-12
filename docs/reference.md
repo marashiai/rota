@@ -882,9 +882,14 @@ The only limit on what the agents use, read from Claude itself:
   else for twice the last wait, from 2 minutes up to 30; each reading after that halves the wait. Status
   says when the reading was made.
 
-Claude reports whole percents, so the pool is kept to the nearest percent and one shift usually measures 0
-or 1. The usage numbers are account-wide, so anything else you do on the same subscription during a shift
-lands in that shift's share; on a dedicated machine with one agent at a time that noise is small. With
+Claude reports whole percents, so the pool is kept to the nearest percent. The usage numbers are
+account-wide, so what you do on the same subscription during a shift raises them too, and the shift running
+when they step would take the whole step. So a shift is charged only its part of a rise, while it runs and
+when it ends: its part of what Claude Code used on this machine between the two readings, read from Claude
+Code's transcripts in `~/.claude/projects`, each model's tokens weighted by its price (Opus 5.5 costs forty
+times Haiku 5.5). A Haiku shift that runs while you work in Opus is charged a sliver of the step. Use this
+machine cannot see, on claude.ai or on another machine, still lands in the shift's share, and so does all
+of a rise during a shift on another host. With
 `usage: off` (an API-key setup, say) nothing limits the agents. With usage on, no shift starts while
 Claude's usage cannot be read: the organizer is on hold and looks again every five minutes, and the
 console, the web pages, the menu bar and `rota status` say so and why, until Claude answers again or you

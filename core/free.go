@@ -53,7 +53,7 @@ func (t *Team) shiftUses(now time.Time) map[string]*shiftUse {
 			u.ranLongAgo = true
 			continue
 		}
-		tok := float64(r.In) + 5*float64(r.Out) + 1.25*float64(r.CacheWrite) + 0.1*float64(r.CacheRead)
+		tok := tokenWeight(r.In, r.Out, r.CacheRead, r.CacheWrite)
 		u.pct = u.pct + r.PctUsed
 		if tok == 0 {
 			own[a.Name] += r.PctUsed
@@ -74,6 +74,12 @@ func (t *Team) shiftUses(now time.Time) map[string]*shiftUse {
 		}
 	}
 	return uses
+}
+
+// tokenWeight weighs tokens as Claude's prices do: output five times input, writing the cache a
+// quarter more than input, reading it a tenth.
+func tokenWeight(in, out, cacheRead, cacheWrite int) float64 {
+	return float64(in) + 5*float64(out) + 1.25*float64(cacheWrite) + 0.1*float64(cacheRead)
 }
 
 // shiftsLeft is how many shifts the agent's every and hours still allow before the period ends,

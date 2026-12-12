@@ -1508,9 +1508,10 @@ func usageServer(t *testing.T, root string, step int, body string) (conf string)
 	}))
 	t.Cleanup(srv.Close)
 	t.Setenv(usageTokenEnv, "x")
-	prev, floor := usageURL, usageFloor
-	t.Cleanup(func() { usageURL, usageFloor = prev, floor })
-	usageURL, usageFloor = srv.URL, 0 // these tests read usage around shifts that last a moment
+	prev, floor, projects := usageURL, usageFloor, claudeProjects
+	t.Cleanup(func() { usageURL, usageFloor, claudeProjects = prev, floor, projects })
+	usageURL, usageFloor = srv.URL, 0                // these tests read usage around shifts that last a moment
+	claudeProjects = filepath.Join(root, "projects") // not this machine's own Claude Code
 	stub := fakeClaude(t, root, fmt.Sprintf("v=$(cat %s); echo $((v+%d)) > %s\n%s", usageFile, step, usageFile, body))
 	return "usage: on\nclaude_bin: " + stub + "\nlisten: off\ncommit: false\nsync_repos: false\nteam_pct: 20\nweb: off\n"
 }
@@ -1684,6 +1685,41 @@ func TestThePoolStopsARunningShiftWhenItRunsOut(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "journal", time.Now().Format("2006-01-02")+".md")); !strings.Contains(string(b), "team pool for today ran out") {
 		t.Fatalf("the journal says why the shift stopped:\n%s", b)
+	}
+}
+
+// The weekly window is the whole subscription's, so a shift is charged only its part of a rise:
+// its part of what Claude Code used on this machine meanwhile, at each model's price. A Haiku
+// shift while the human works in Opus is charged a quarter of the step here, and the pool does
+// not stop it for the human's use. Claude Code writes a message once for each of its blocks,
+// and records the shift's folder as the system resolves it, here within a repository.
+func TestAShiftIsChargedOnlyItsPartOfARise(t *testing.T) {
+	defer func(lo, hi time.Duration) { poolPollMin, poolPollMax = lo, hi }(poolPollMin, poolPollMax)
+	poolPollMin, poolPollMax = 50*time.Millisecond, 50*time.Millisecond
+	root := t.TempDir()
+	body := strings.NewReplacer("{projects}", filepath.Join(root, "projects"), "{usage}", filepath.Join(root, "usage.txt")).Replace(`
+sleep 1 # transcripts say the second; the reading before the shift is within the one before
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ) work=$(pwd -P)
+mkdir -p {projects}/-work {projects}/-Users-someone-devel-app
+cat >> {projects}/-work/s1.jsonl <<END
+{"type":"assistant","timestamp":"$now","cwd":"$work/repo","message":{"id":"m1","model":"claude-haiku-5-5","usage":{"output_tokens":2000}}}
+{"type":"assistant","timestamp":"$now","cwd":"$work/repo","message":{"id":"m1","model":"claude-haiku-5-5","usage":{"output_tokens":2000}}}
+END
+cat >> {projects}/-Users-someone-devel-app/h1.jsonl <<END
+{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","cwd":"/Users/someone/devel/app","message":{"id":"m3","model":"claude-opus-5-5","usage":{"output_tokens":100000}}}
+{"type":"user","timestamp":"$now","cwd":"/Users/someone/devel/app","message":{"role":"user","content":"go on"}}
+{"type":"assistant","timestamp":"$now","cwd":"/Users/someone/devel/app","message":{"id":"m2","model":"claude-opus-5-5","usage":{"output_tokens":150}}}
+END
+echo 33 > {usage}
+sleep 1 # the pool is read meanwhile`)
+	write(t, filepath.Join(root, "rota.conf"), usageServer(t, root, 0, body))
+	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
+	if err := runShift(t, root, "", "", false); err != nil {
+		t.Fatal(err)
+	}
+	// Haiku's 2000 output tokens against Opus's 150, at $0.10 and $4: 1000 against 3000
+	if r := runs(t, root); len(r) != 1 || r[0].Status != "ok" || r[0].PctUsed != 0.75 || r[0].PctAfter != 33 {
+		t.Fatalf("the shift ran to its end and was charged a quarter of the 3%% rise: %+v", r)
 	}
 }
 
