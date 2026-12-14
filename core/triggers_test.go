@@ -101,7 +101,7 @@ func TestTheOrganizerTellsWhatHappenedOnGitHub(t *testing.T) {
 		pr(item(12, "Docs", t0.Add(-5*time.Hour), t0.Add(-time.Hour)), false, "CONFLICTING", "aaa", "SUCCESS", 0),
 	}
 	first.Merged.Nodes = []watchedItem{{Number: 9, Title: "Old one", MergedAt: t0.Add(-24 * time.Hour)}}
-	evs, seen := watchDiff("o/app", nil, first, t0)
+	evs, seen := watchDiff("o/app", "", nil, first, t0)
 	if len(evs) != 0 || len(seen.Items) != 4 || !seen.Since.Equal(t0.Add(-time.Hour)) || !slices.Equal(seen.Merged, []int{9}) {
 		t.Fatalf("the first look tells nothing, and takes note of what is there: %+v %+v", evs, seen)
 	}
@@ -120,7 +120,7 @@ func TestTheOrganizerTellsWhatHappenedOnGitHub(t *testing.T) {
 		pr(item(12, "Docs", t0.Add(-5*time.Hour), t0.Add(-time.Hour)), false, "UNKNOWN", "bbb", "SUCCESS", 0),
 	}
 	next.Merged.Nodes = []watchedItem{{Number: 13, Title: "Bump", MergedAt: t1.Add(-30 * time.Second)}, {Number: 9, Title: "Old one", MergedAt: t0.Add(-24 * time.Hour)}}
-	evs, seen = watchDiff("o/app", &seen, next, t1)
+	evs, seen = watchDiff("o/app", "", &seen, next, t1)
 	var got []string
 	for _, e := range evs {
 		got = append(got, e.Kind+labelPart(e)+" #"+itoa(e.Number))
@@ -140,7 +140,7 @@ func TestTheOrganizerTellsWhatHappenedOnGitHub(t *testing.T) {
 	if _, ok := seen.Items[13]; ok || !slices.Contains(seen.Merged, 13) {
 		t.Fatal("a merged pull request is told once, and no longer watched")
 	}
-	if evs, _ := watchDiff("o/app", &seen, next, t1.Add(2*time.Minute)); len(evs) != 0 {
+	if evs, _ := watchDiff("o/app", "", &seen, next, t1.Add(2*time.Minute)); len(evs) != 0 {
 		t.Fatalf("nothing changed, nothing happened: %+v", evs)
 	}
 }
@@ -165,7 +165,7 @@ func TestTheOrganizerTellsWhatClosesOrLosesALabel(t *testing.T) {
 	first.PullRequests.Nodes = []watchedItem{item(10, old, old, time.Time{}, "rota:needs-rollout")}
 	first.ClosedIssues.Nodes = []watchedItem{item(5, old, old, old)}
 	first.ClosedPRs.Nodes = []watchedItem{item(9, old, old, old)}
-	evs, seen := watchDiff("o/app", nil, first, t0)
+	evs, seen := watchDiff("o/app", "", nil, first, t0)
 	if len(evs) != 0 || !slices.Equal(seen.Closed, []int{5, 9}) {
 		t.Fatalf("the first look tells nothing, and takes note of what is closed: %+v %v", evs, seen.Closed)
 	}
@@ -176,7 +176,7 @@ func TestTheOrganizerTellsWhatClosesOrLosesALabel(t *testing.T) {
 	next.PullRequests.Nodes = []watchedItem{item(10, old, t1, time.Time{})}
 	next.ClosedIssues.Nodes = []watchedItem{item(2, old, t1, t1.Add(-time.Minute)), item(5, old, old, old)}
 	next.ClosedPRs.Nodes = []watchedItem{item(11, old, t1, t1.Add(-30*time.Second)), item(9, old, old, old)}
-	evs, seen = watchDiff("o/app", &seen, next, t1)
+	evs, seen = watchDiff("o/app", "", &seen, next, t1)
 	var got []string
 	for _, e := range evs {
 		got = append(got, e.Kind+labelPart(e)+" #"+itoa(e.Number))
@@ -188,7 +188,7 @@ func TestTheOrganizerTellsWhatClosesOrLosesALabel(t *testing.T) {
 	if _, ok := seen.Items[2]; ok || !slices.Contains(seen.Closed, 2) || slices.Contains(seen.Closed, 5) {
 		t.Fatalf("a closed issue is no longer watched as open, and one opened again is: %v %v", seen.Items, seen.Closed)
 	}
-	if evs, _ := watchDiff("o/app", &seen, next, t1.Add(2*time.Minute)); len(evs) != 0 {
+	if evs, _ := watchDiff("o/app", "", &seen, next, t1.Add(2*time.Minute)); len(evs) != 0 {
 		t.Fatalf("each is told once: %+v", evs)
 	}
 }

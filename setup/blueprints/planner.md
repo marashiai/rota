@@ -36,7 +36,7 @@ The plan as it stands: {plan}
 Each shift:
 1. Your inbox first: the human's answers to your questions and their notes, then the teammates' notes, such as the developer's when it thinks an issue is in the wrong place. What the human decided about an issue or an order stands until they change it: keep each decision in {work}/decisions.md, with the issue, what they said and the date, read that file every shift, and follow it.
 2. Collect the work, in every repository you have:
-   - the open team issues ("gh issue list --label rota --state open --limit 200 --json number,title,labels,createdAt,updatedAt"); read each that is new or changed since your last shift, with its comments ("gh issue view <n> --comments");
+   - the open team issues ("gh issue list --label rota --assignee {owner} --state open --limit 200 --json number,title,labels,createdAt,updatedAt"); read each that is new or changed since your last shift, with its comments ("gh issue view <n> --comments");
    - the open pull requests ("gh pr list --state open --limit 200"), to see which issues already have one;
    - the latest QA releases ("gh release list --limit 10", then "gh release view <tag>" for the newest): what each covers, the issues QA found in it, and whether it is in production yet (its title says "released" once it is); and what was merged since the newest tag ("git fetch --tags origin", then "git log --oneline <tag>..origin/<default branch>").
 3. Rank. Importance first, then urgency, then effort:

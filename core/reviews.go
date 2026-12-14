@@ -316,9 +316,9 @@ type reviewEntry struct {
 
 // SetReviewOrder replaces the order in which the human reviews the open pull requests with
 // agent's: each entry is "<repository>#<n> <why>", most worth reviewing first. It returns those
-// GitHub did not last list as open pull requests, which the queue leaves out.
+// GitHub did not last list as open pull requests assigned to the owner, which the queue leaves out.
 func (t *Team) SetReviewOrder(agent string, entries []string) ([]string, error) {
-	prs, unknown, err := t.orderEntries(entries, "pull request", func(it openItem) bool { return it.PR })
+	prs, unknown, err := t.orderEntries(entries, "pull request", func(it openItem) bool { return it.PR && !it.Others })
 	if err != nil {
 		return nil, err
 	}
@@ -366,7 +366,7 @@ func (t *Team) ReviewQueue() ReviewQueue {
 	var all []*node
 	for repo, items := range open.Repos {
 		for n, it := range items {
-			if !it.PR {
+			if !it.PR || it.Others {
 				continue
 			}
 			pr := OpenPR{Repo: repo, Number: n, Title: it.Title, Name: shortRef(repos, repo) + "#" + strconv.Itoa(n)}
@@ -666,8 +666,8 @@ func (t *Team) mergers(repo string) []string {
 	return out
 }
 
-// prAuthor is the agent that wrote a pull request: its branch is <agent>/…, or it carries the
-// label rota:<agent>.
+// prAuthor is the agent that wrote a pull request: its branch is <owner>/<agent>/… (or <agent>/…,
+// from before the team had an owner), or it carries the label rota:<agent>.
 func (t *Team) prAuthor(ctx context.Context, repo string, number int) (string, error) {
 	var pr struct {
 		HeadRefName string `json:"headRefName"`
@@ -679,8 +679,8 @@ func (t *Team) prAuthor(ctx context.Context, repo string, number int) (string, e
 		return "", err
 	}
 	var names []string
-	if prefix, _, ok := strings.Cut(pr.HeadRefName, "/"); ok {
-		names = append(names, prefix)
+	if a := t.branchAgent(pr.HeadRefName); a != "" {
+		names = append(names, a)
 	}
 	for _, l := range pr.Labels {
 		if name, ok := strings.CutPrefix(l.Name, "rota:"); ok {

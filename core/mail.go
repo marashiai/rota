@@ -669,7 +669,7 @@ func (t *Team) reviewThreads(labels map[string]string) []Thread {
 			}
 			pr.Waits = append(pr.Waits, w)
 		}
-		if a, _, ok := strings.Cut(it.Head, "/"); ok && t.Agent(a) != nil {
+		if a := t.branchAgent(it.Head); a != "" {
 			pr.Author = a
 		}
 		switch {

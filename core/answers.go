@@ -153,7 +153,7 @@ func (t *Team) readTalk(repo string, items, old map[int]openItem, load func(cont
 		}
 		it.Talk = old[n].Talk
 		items[n] = it
-		if load != nil && (it.Talk.Read.IsZero() || !it.Talk.Read.Equal(it.Updated)) {
+		if load != nil && !it.Others && (it.Talk.Read.IsZero() || !it.Talk.Read.Equal(it.Updated)) {
 			changed = append(changed, pr{n, it})
 		}
 	}

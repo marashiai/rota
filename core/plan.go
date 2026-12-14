@@ -76,10 +76,10 @@ func (t *Team) orderEntries(entries []string, what string, wanted func(it openIt
 
 // SetWorkOrder replaces the order in which the team works on the open issues with agent's: each
 // entry is "<repository>#<n> <why>", most important first, and each of out one the team does not
-// take now, with why. It returns those GitHub did not last list as open issues, which the plan
-// does not show.
+// take now, with why. It returns those GitHub did not last list as open issues assigned to the
+// owner, which the plan does not show.
 func (t *Team) SetWorkOrder(agent string, entries, out []string) ([]string, error) {
-	isIssue := func(it openItem) bool { return !it.PR }
+	isIssue := func(it openItem) bool { return !it.PR && !it.Others }
 	issues, unknown, err := t.orderEntries(entries, "issue", isIssue)
 	if err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (t *Team) Plan() Plan {
 		for _, e := range entries {
 			repo, num, _ := strings.Cut(e.Ref, "#")
 			n, _ := strconv.Atoi(num)
-			if it, ok := open.Repos[repo][n]; ok && !it.PR {
+			if it, ok := open.Repos[repo][n]; ok && !it.PR && !it.Others {
 				out = append(out, PlannedIssue{Repo: repo, Number: n, Title: it.Title, Why: e.Why})
 			}
 		}

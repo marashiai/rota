@@ -8,9 +8,11 @@ import (
 
 // The team's GitHub labels: one name, color and description in every repository of the team.
 // rota has four kinds of its own, rota, LeaveLabel, ApprovedLabel and rota:<agent>; the rest are the team's,
-// declared in the labels setting. The organizer creates or corrects them when it starts and whenever the
-// team's agents, labels or repositories change; the agents only put them on issues and pull
-// requests, and may not create or edit them.
+// declared in the labels setting. A repository's labels are shared by everyone who works in it,
+// other people's teams included, so the organizer only creates those missing, when it starts and
+// whenever the team's agents, labels or repositories change, and leaves those there as they are;
+// rota labels, which a person runs, also corrects a color or description that differs from the
+// settings. The agents only put them on issues and pull requests, and may not create or edit them.
 
 // Label is one of the team's labels.
 type Label struct {
@@ -68,9 +70,9 @@ func (t *Team) labelsKey() string {
 	return b.String() + strings.Join(t.teamRepos(), " ")
 }
 
-// SyncLabels creates or corrects the team's labels in every repository of the team, and says
-// what it changed.
-func (t *Team) SyncLabels(ctx context.Context) ([]string, error) {
+// SyncLabels creates the team's labels missing in any repository of the team, and with correct
+// also corrects those whose color or description differs from the settings; it says what it changed.
+func (t *Team) SyncLabels(ctx context.Context, correct bool) ([]string, error) {
 	var changed, failed []string
 	for _, repo := range t.teamRepos() {
 		var have []Label
@@ -83,7 +85,7 @@ func (t *Team) SyncLabels(ctx context.Context) ([]string, error) {
 			switch h := findLabel(have, l.Name); {
 			case h == nil:
 				args = []string{"label", "create", l.Name, "-R", repo, "--color", l.Color, "--description", l.Description}
-			case h.Name != l.Name || !strings.EqualFold(h.Color, l.Color) || h.Description != l.Description:
+			case correct && (h.Name != l.Name || !strings.EqualFold(h.Color, l.Color) || h.Description != l.Description):
 				args = []string{"label", "edit", h.Name, "-R", repo, "--name", l.Name, "--color", l.Color, "--description", l.Description}
 			default:
 				continue

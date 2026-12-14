@@ -107,8 +107,15 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 	if remote {
 		where, work = a.Host, "your current directory on host "+a.Host
 	}
-	notes := t.Notes(a.Name)
+	owner, err := t.owner()
+	if err != nil {
+		return Job{}, nil, nil, err
+	}
+	notes, held := t.heldNotes(t.Notes(a.Name))
 	inbox := t.NotesText(notes)
+	if len(held) > 0 {
+		inbox += "\n" + waitingText(held, owner) + "\n"
+	}
 	if len(chatIDs(notes)) > 0 { // the human's words from the chat wait for its answer there, first thing
 		how := chatWaits
 		if remote {
@@ -147,12 +154,13 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 		"{agents}": orNone(strings.Join(others, ", ")), "{weekly}": s.shareText(a),
 		"{model}": orNone(a.Model), "{questions}": t.questionsFor(a.Name), "{shift}": shiftText(a.RunMinutes, ends),
 		"{pages}": t.PagesURL(""), "{labels}": t.labelsText(), "{disk}": t.diskText(a), "{plan}": t.planText(),
+		"{owner}": or(owner, "the human"),
 	}
 	vars["{rules}"] = orNone(strings.TrimSpace(expand(rules, vars)))
 	role := *a // the role links to the pages with {pages}
 	role.Role = expand(a.Role, vars)
 	job := Job{ID: randHex(8), Agent: a.Name, Repos: a.Repos, Args: claudeArgs(t.Config, &role),
-		Prompt: expand(DefaultBrief, vars), RunMinutes: a.RunMinutes, GhUser: a.GhUser, LiveLog: t.LiveLog}
+		Prompt: expand(DefaultBrief, vars), RunMinutes: a.RunMinutes, GhUser: a.GhUser, Owner: owner, LiveLog: t.LiveLog}
 	if !remote {
 		job.WorkDir, job.EnvFile = a.WorkDir, a.EnvFile
 	}

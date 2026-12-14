@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -10,9 +11,11 @@ import (
 )
 
 // rota delete-branch lets an agent remove its own remote branch whenever it decides to: rota
-// protects only others. It deletes a branch named <agent>/... that no open pull request comes
-// from (the human's review of it) or is based on (a teammate's work), and keeps the commit it
-// pointed at for the shift's journal entry, so it can be put back.
+// protects only others. It deletes a branch named <owner>/<agent>/... (or <agent>/..., as the team
+// named them before it had an owner) that is the team's (ownBranch: its latest pull request is
+// assigned to the owner), that no open pull request comes from (the human's review of it) or is
+// based on (a teammate's work), and keeps the commit it pointed at for the shift's journal entry,
+// so it can be put back.
 
 // DeleteBranch deletes branch in the team's repository repoName for agent, or says why not.
 func (t *Team) DeleteBranch(ctx context.Context, agent, repoName, branch string) (string, error) {
@@ -20,8 +23,17 @@ func (t *Team) DeleteBranch(ctx context.Context, agent, repoName, branch string)
 	if !ok {
 		return "", fmt.Errorf("no repository of the team is %q", repoName)
 	}
-	if !strings.HasPrefix(branch, agent+"/") {
-		return "", fmt.Errorf("%s is not yours: you delete only branches named %s/<topic>", branch, agent)
+	owner, err := t.owner()
+	if err != nil {
+		return "", err
+	}
+	if t.branchAgent(branch) != agent {
+		return "", fmt.Errorf("%s is not yours: you delete only branches named %s/%s/<topic>", branch, or(owner, "<owner>"), agent)
+	}
+	if ok, why, err := ownBranch(ctx, t.gh, owner, repo, branch); err != nil {
+		return "", err
+	} else if !ok {
+		return "", errors.New(why)
 	}
 	var from []ghItem
 	if err := t.gh(ctx, &from, "pr", "list", "-R", repo, "--head", branch, "--state", "open", "--limit", "1000", "--json", "number,isCrossRepository"); err != nil {

@@ -206,6 +206,9 @@ Keep the team machine on and awake: the inbox, the notifications and the shifts 
   branches, and agents talk to each other in notes on them. You stay the one who merges. rota creates
   and keeps its labels itself; [rota and GitHub](docs/github.md) explains each one, the accounts, and
   what guards a merge.
+- **One team per person.** Each engineer runs their own rota, and the teams can share repositories:
+  a team works only on the issues and pull requests assigned to its person, assigns them all it opens,
+  and changes nothing of anyone else's ([how](docs/github.md#several-people-a-team-each)).
 - **The team folder.** `~/.rota` holds each agent as a Markdown file (settings on top, its role below),
   the team's rules, the journal of every shift, notes, questions and reports. Edit any of it, or ask the
   Team in the chat to change it for you.

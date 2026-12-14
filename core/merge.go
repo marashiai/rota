@@ -39,6 +39,7 @@ type ghItem struct {
 	Labels      []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
+	Assignees []ghLogin `json:"assignees"`
 }
 
 // has says whether it carries the label; GitHub's label names ignore case.
@@ -131,10 +132,17 @@ func (t *Team) merge(ctx context.Context, repo string, n int, head string, human
 	name := repo + "#" + strconv.Itoa(n)
 	var pr ghItem
 	view := func() error {
-		return t.gh(ctx, &pr, "pr", "view", strconv.Itoa(n), "-R", repo, "--json", "number,state,isDraft,baseRefName,headRefName,headRefOid,isCrossRepository,body,labels")
+		return t.gh(ctx, &pr, "pr", "view", strconv.Itoa(n), "-R", repo, "--json", "number,state,isDraft,baseRefName,headRefName,headRefOid,isCrossRepository,body,labels,assignees")
 	}
 	if err := view(); err != nil {
 		return mergeOutcome{}, err
+	}
+	owner := ""
+	if !human { // the team merges only what is its owner's; the human merges what they like
+		var err error
+		if owner, err = t.owner(); err != nil {
+			return mergeOutcome{}, err
+		}
 	}
 	switch {
 	case human && pr.State == "MERGED": // as another card or the team did meanwhile
@@ -142,6 +150,8 @@ func (t *Team) merge(ctx context.Context, repo string, n int, head string, human
 	case pr.State != "OPEN":
 		return mergeOutcome{}, fmt.Errorf("%s is %s", name, strings.ToLower(pr.State))
 	case human: // what holds the team back is the human's to overrule
+	case !assignedTo(owner, loginsOf(pr.Assignees)):
+		return mergeOutcome{}, notAssigned(name, owner, loginsOf(pr.Assignees))
 	case pr.IsDraft:
 		return mergeOutcome{}, fmt.Errorf("%s is a draft: an agent is working on it, and it merges once that agent marks it ready for review", name)
 	case pr.has(LeaveLabel):

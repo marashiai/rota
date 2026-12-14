@@ -17,12 +17,30 @@ repository setting: it only needs issues, pull requests, branches and labels.
   from yours, and some roles tell your comments from the team's by account: the rollout agent, for
   example, counts a rollout as done when you say so from an account other than the team's.
 
+## Several people, a team each
+
+Every team belongs to one person, its owner: `owner` in `rota.conf`, or by default the account `gh` is
+logged in with on the team machine. Your colleagues can each run a team of their own in the same
+repositories, and the teams stay off each other's work:
+
+- **An issue or a pull request is your team's while it is assigned to you.** The agents assign
+  everything they open to you. Give one to your team by assigning it to yourself (and labelling an
+  issue `rota`); hand one to a colleague by assigning it to them. What is assigned to no one is no
+  one's until a person assigns it.
+- **The rest, your team reads and never changes.** rota refuses an agent's comment, label, edit,
+  review, close, merge, push or note on what is not assigned to you, and says why. When you take one
+  from your team while it works on it, it stops and leaves it as it is until it is yours again.
+- **Branches carry the owner's name:** `<owner>/<agent>/<topic>`, such as `alice/developer/42-login`. An
+  agent pushes only to its team's branches, and to that of a pull request assigned to you.
+
+[Several people, a team each](reference.md#several-people-a-team-each) says how it works.
+
 ## What the agents do there
 
 - **Scouts** (security, upstream, errors, seo, qa) open issues, and never change code or open pull
   requests. Before opening one, they search the open and the closed issues: an issue you closed stays
   closed.
-- **The developer** fixes issues in pull requests from its own branches (`developer/<issue>`),
+- **The developer** fixes issues in pull requests from its own branches (`<owner>/developer/<issue>`),
   with what was wrong, what changed, the evidence, an independent review, and notes on what you should
   check: a draft while it works on one, ready for review once it is finished.
 - **Draft means the team is still on it.** A draft pull request is being worked on: the Reviews tab does
@@ -33,8 +51,8 @@ repository setting: it only needs issues, pull requests, branches and labels.
   stays one until they mark it ready. Your approval stays through it: an approved pull request merges
   once it is ready again, with what was pushed since.
 - **The maintainer** keeps the team's pull requests mergeable, and may open small ones of its own from
-  `maintainer/<topic>`.
-- **The triage** judges every open pull request, labels it, and merges the safe ones with `rota merge`.
+  `<owner>/maintainer/<topic>`.
+- **The triage** judges every open pull request assigned to you, labels it, and merges the safe ones with `rota merge`.
 - **The rollout agent** lists the steps only you can do, and follows them up.
 - **The release agent** runs only when you ask for it. It proposes the way to production and the
   rollouts waiting, and once you confirm the plan it carries it out: merges, a version bump pushed to the
@@ -46,12 +64,12 @@ repository setting: it only needs issues, pull requests, branches and labels.
 - **Some commands are denied to every agent but the release agent.** No other agent may run `gh pr merge` or `gh label`; the triage,
   the rollout agent and the scouts may not push, and the developer may not approve. The triage merges
   only through `rota merge`, and only rota creates or changes labels.
-- **An agent's own branches only:** `rota delete-branch` deletes only the branches an agent made, and none
-  an open pull request comes from or is based on; the journal keeps how to put each back.
+- **An agent's own branches only:** `rota delete-branch` deletes only the branches an agent made for your
+  team, and none an open pull request comes from or is based on; the journal keeps how to put each back.
 
 ## Labels
 
-Every label is the same in every repository of the team.
+Every label is the same in every repository of the team, and shared with every other team there.
 
 ### Built in
 
@@ -85,11 +103,12 @@ review_label: rota:needs-review
 
 ### How the labels get there
 
-You never create them by hand. The organizer creates them in every repository of the team, and
-corrects a color or description that differs from your settings. It does this when it starts, and
-again whenever the labels or repositories the team needs change: an agent added or renamed, a
-repository added, the `labels` setting edited. `rota labels` does the same at once; the setup runs it,
-with your yes, before the first shift opens an issue.
+You never create them by hand. The organizer creates those missing in every repository of the team,
+when it starts and again whenever the labels or repositories the team needs change: an agent added or
+renamed, a repository added, the `labels` setting edited. A repository's labels are shared by
+everyone who works there, colleagues' teams included, so it changes none that is there: `rota labels`,
+which you run, also corrects a color or description that differs from your settings. The setup runs
+it, with your yes, before the first shift opens an issue.
 
 It never deletes a label: one the team no longer needs stays until you delete it. Before you rename an
 agent, rename its label on GitHub (`gh label edit rota:<old> -R <repository> --name rota:<new>`), so the

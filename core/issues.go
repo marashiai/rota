@@ -84,7 +84,7 @@ func (t *Team) Issues(order string) []OpenIssue {
 	var list []OpenIssue
 	for repo, items := range open.Repos {
 		for n, it := range items {
-			if it.PR {
+			if it.PR || it.Others {
 				continue
 			}
 			i := OpenIssue{Repo: repo, Number: n, Title: it.Title, Name: shortRef(repos, repo) + "#" + strconv.Itoa(n),

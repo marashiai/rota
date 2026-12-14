@@ -215,19 +215,19 @@ func TestANewTagIsTold(t *testing.T) {
 		}
 		return r
 	}
-	evs, seen := watchDiff("o/app", nil, tags("2026-11-20-1", "2026-11-19-1"), t0)
+	evs, seen := watchDiff("o/app", "", nil, tags("2026-11-20-1", "2026-11-19-1"), t0)
 	if len(evs) != 0 || len(seen.Tags) != 2 {
 		t.Fatalf("the first look tells nothing: %+v %+v", evs, seen)
 	}
 	old := watchRepo{Since: t0, Items: map[int]watchItem{}} // kept before rota looked at tags
-	if evs, seen := watchDiff("o/app", &old, tags("2026-11-20-1"), t0); len(evs) != 0 || len(seen.Tags) != 1 {
+	if evs, seen := watchDiff("o/app", "", &old, tags("2026-11-20-1"), t0); len(evs) != 0 || len(seen.Tags) != 1 {
 		t.Fatalf("the first look at the tags tells nothing either: %+v %+v", evs, seen)
 	}
-	evs, seen = watchDiff("o/app", &seen, tags("2026-11-21-2", "2026-11-21-1", "2026-11-20-1", "2026-11-19-1"), t0.Add(2*time.Minute))
+	evs, seen = watchDiff("o/app", "", &seen, tags("2026-11-21-2", "2026-11-21-1", "2026-11-20-1", "2026-11-19-1"), t0.Add(2*time.Minute))
 	if len(evs) != 2 || evs[0].Tag != "2026-11-21-1" || evs[1].Tag != "2026-11-21-2" || evs[0].Kind != "tag-created" || evs[0].Ref() != "" {
 		t.Fatalf("each new tag, oldest first, about no issue: %+v", evs)
 	}
-	if evs, _ := watchDiff("o/app", &seen, tags("2026-11-21-2", "2026-11-21-1"), t0.Add(4*time.Minute)); len(evs) != 0 {
+	if evs, _ := watchDiff("o/app", "", &seen, tags("2026-11-21-2", "2026-11-21-1"), t0.Add(4*time.Minute)); len(evs) != 0 {
 		t.Fatalf("a tag is told once: %+v", evs)
 	}
 

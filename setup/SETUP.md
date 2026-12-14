@@ -221,9 +221,14 @@ Then ask about these, each with the recommended answer as the default:
    rota stops a shift when the share is used up. Run `rota usage` and show where they stand this week.
    Offer "20% (Recommended)", "10%" and "35%", and recommend less when `rota usage` shows they already
    use most of their week. That is the only limit on the team, and they can change it any time.
-4. **Account and author.** Which `gh` login the agents act as (`default_gh_user`). The agents' commits
-   carry this machine's git identity (`git config user.name` and `user.email`); if they should carry
-   another, step 5 sets it.
+4. **Owner, account and author.** Whose team this is: their own GitHub login (`owner`). The team works
+   only on the issues and pull requests assigned to that login, and assigns everything it opens to it,
+   so colleagues can run teams of their own in the same repositories without stepping on each other.
+   Recommend the account `gh` is logged in with (`gh config get -h github.com user`), which is also the
+   default when `owner` is not set; if that is a bot account rather than theirs, ask for their own.
+   Tell them that from now on they give work to the team by assigning it to themselves. Then which `gh`
+   login the agents act as (`default_gh_user`). The agents' commits carry this machine's git identity
+   (`git config user.name` and `user.email`); if they should carry another, step 5 sets it.
 5. **Remote access.** Whether they want to manage the team from their phone and other computers, with
    notifications: at once for the chat, and for their mail as they choose. rota does that over
    Tailscale: it serves the inbox on their tailnet only, never on the internet, and without a login, so
@@ -235,7 +240,7 @@ Then ask about these, each with the recommended answer as the default:
 
 Show one summary of every answer: each repository's profile with how to run, test and deploy it and
 what is off limits; the team, each agent with its repositories and when it runs; the autonomy, schedule,
-budget, GitHub account and remote access. Then ask one question: "Create it (Recommended)" or "Change an
+budget, owner, GitHub account and remote access. Then ask one question: "Create it (Recommended)" or "Change an
 answer". To change one, ask which, ask that question again with their previous answer as the default,
 and show the summary again. Go on to step 5 only when they choose to create it.
 
@@ -246,7 +251,8 @@ Write `~/.rota/rota.conf`. `rota init` already wrote every setting there with wh
 by uncommenting or editing those lines, not by adding duplicates.
 
 - `default_repos`: every repository, comma-separated.
-- `default_gh_user`, `default_hours` and `team_pct`.
+- `owner` when it is not the account `gh` is logged in with; `default_gh_user`, `default_hours` and
+  `team_pct`.
 - `timezone`: their time zone as an IANA name (such as `Europe/Amsterdam`) when it differs from this
   machine's; `hours` are read in it.
 - `clone_cmd` only if `gh repo clone` did not work in step 3: `clone_cmd: git clone git@<alias>:{repo}.git {dir}`.

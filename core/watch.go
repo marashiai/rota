@@ -20,7 +20,10 @@ import (
 // request closed, an issue opened again, a conflict, failing checks, a base branch that moved, a
 // new tag.
 // It keeps what it saw in watchFile. Its first look at a repository, or at its tags, only takes
-// note of it: what was there before is nothing new.
+// note of it: what was there before is nothing new. Only what is assigned to the team's owner
+// happens for the team (owner.go): one assigned to the owner since the last look comes to it as if
+// its labels were put on it then, and a ready pull request as made ready; one taken from the owner
+// tells the agent at work, so that it stops working on it.
 
 // watchEvery is how often the organizer looks.
 var watchEvery = 2 * time.Minute
@@ -47,13 +50,15 @@ type watchItem struct {
 	Conflict bool      `json:"conflict,omitempty"`
 	Failed   bool      `json:"failed,omitempty"` // its checks fail
 	Base     string    `json:"base,omitempty"`   // the commit the branch it merges into is at
+	Others   bool      `json:"others,omitempty"` // assigned to no one or only to others, not to the owner
 	Updated  time.Time `json:"updated"`          // as GitHub says
 	Seen     time.Time `json:"seen"`             // when the organizer last saw it open
 }
 
 // watchRepo is what the organizer saw of one repository.
 type watchRepo struct {
-	Since  time.Time         `json:"since"` // the latest time GitHub gave, of anything it listed
+	Owner  string            `json:"owner,omitempty"` // the team's owner it was seen for: with another, or none from before, whose each item is is only taken note of
+	Since  time.Time         `json:"since"`           // the latest time GitHub gave, of anything it listed
 	Items  map[int]watchItem `json:"items"`
 	Merged []int             `json:"merged,omitempty"` // the pull requests whose merge it told
 	Closed []int             `json:"closed,omitempty"` // the issues and pull requests closed, unmerged, that it saw closed
@@ -68,21 +73,21 @@ type watchRepo struct {
 const watchQuery = `query($owner: String!, $name: String!, $since: DateTime) {
   repository(owner: $owner, name: $name) {
     issues(states: OPEN, first: 100, filterBy: {since: $since}, orderBy: {field: UPDATED_AT, direction: DESC}) {
-      nodes { number title createdAt updatedAt labels(first: 20) { nodes { name } } comments { totalCount } }
+      nodes { number title createdAt updatedAt labels(first: 20) { nodes { name } } comments { totalCount } assignees(first: 20) { nodes { login } } }
     }
     pullRequests(states: OPEN, first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) {
       nodes { number title createdAt updatedAt isDraft mergeable reviewDecision
-        labels(first: 20) { nodes { name } } comments { totalCount } reviews { totalCount }
+        labels(first: 20) { nodes { name } } comments { totalCount } reviews { totalCount } assignees(first: 20) { nodes { login } }
         baseRef { target { oid } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
     }
     merged: pullRequests(states: MERGED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) {
-      nodes { number title mergedAt }
+      nodes { number title mergedAt assignees(first: 20) { nodes { login } } }
     }
     closedPRs: pullRequests(states: CLOSED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) {
-      nodes { number title closedAt }
+      nodes { number title closedAt assignees(first: 20) { nodes { login } } }
     }
     closedIssues: issues(states: CLOSED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) {
-      nodes { number title closedAt }
+      nodes { number title closedAt assignees(first: 20) { nodes { login } } }
     }
     tags: refs(refPrefix: "refs/tags/", first: 20, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) {
       nodes { name }
@@ -99,6 +104,7 @@ type watchedItem struct {
 	IsDraft                        bool
 	Mergeable, ReviewDecision      string
 	Labels                         struct{ Nodes []struct{ Name string } }
+	Assignees                      struct{ Nodes []ghLogin }
 	Comments, Reviews              struct{ TotalCount int }
 	BaseRef                        *struct{ Target struct{ Oid string } }
 	Commits                        struct {
@@ -139,6 +145,10 @@ func (t *Team) watchOnce(ctx context.Context, now time.Time) (said []string, err
 	if len(repos) == 0 {
 		return nil, nil
 	}
+	me, err := t.owner()
+	if err != nil {
+		return nil, err
+	}
 	state := map[string]watchRepo{}
 	if b, rerr := os.ReadFile(t.Path(watchFile)); rerr == nil {
 		if jerr := json.Unmarshal(b, &state); jerr != nil { // a first look again, rather than none ever
@@ -178,7 +188,7 @@ func (t *Team) watchOnce(ctx context.Context, now time.Time) (said []string, err
 					a.seen = *old
 				}
 			} else {
-				a.events, a.seen = watchDiff(repo, old, *out.Data.Repository, now)
+				a.events, a.seen = watchDiff(repo, me, old, *out.Data.Repository, now)
 			}
 			answers[i] = a
 		}()
@@ -196,16 +206,55 @@ func (t *Team) watchOnce(ctx context.Context, now time.Time) (said []string, err
 	if runs, rerr := loadRuns(t.Config); rerr == nil { // the shifts as they are now, after the minutes GitHub took
 		t.Runs = runs
 	}
+	var away []RepoEvent
+	events = slices.DeleteFunc(events, func(e RepoEvent) bool {
+		if e.Kind == unassignedKind {
+			away = append(away, e)
+		}
+		return e.Kind == unassignedKind
+	})
 	said, derr := t.onEvents(events, now)
 	err = errors.Join(err, derr)
+	told, terr := t.tellUnassigned(away, me, now)
+	said, err = append(said, told...), errors.Join(err, terr)
 	b, _ := json.MarshalIndent(next, "", "  ")
 	return said, errors.Join(err, writeWhole(t.Path(watchFile), append(b, '\n')))
 }
 
+// unassignedKind is no trigger: an issue or a pull request was taken from the owner.
+const unassignedKind = "unassigned"
+
+// tellUnassigned tells the agent at work, when its repositories have one, of each issue or pull
+// request taken from the owner: it stops working on it.
+func (t *Team) tellUnassigned(away []RepoEvent, owner string, now time.Time) (said []string, err error) {
+	live := t.Live()
+	if len(away) == 0 || live == nil || live.Running == nil {
+		return nil, nil
+	}
+	a := t.Agent(live.Running.Agent)
+	if a == nil {
+		return nil, nil
+	}
+	for _, e := range away {
+		if !slices.Contains(a.Repos, e.Repo) {
+			continue
+		}
+		text := fmt.Sprintf("At %s, %s «%s» was no longer assigned to %s: stop working on it, and leave it as it is, until it is assigned to %s again.", e.At.Local().Format("15:04"), e.Ref(), e.Title, owner, owner)
+		if nerr := t.addNote(a.Name, "", githubFrom, text, now); nerr != nil {
+			err = errors.Join(err, nerr)
+			continue
+		}
+		said = append(said, fmt.Sprintf("%s %s → %s (at work: it stops working on it)", e.Kind, e.where(), a.Name))
+	}
+	return said, err
+}
+
 // watchDiff tells what happened in the repository since old, from what GitHub lists now, and is
-// what to keep for the next look. Without old, it is the first look: nothing happened.
-func watchDiff(repo string, old *watchRepo, cur watchedRepo, now time.Time) ([]RepoEvent, watchRepo) {
-	next := watchRepo{Items: map[int]watchItem{}}
+// what to keep for the next look, for the team of owner. Without old, it is the first look:
+// nothing happened.
+func watchDiff(repo, owner string, old *watchRepo, cur watchedRepo, now time.Time) ([]RepoEvent, watchRepo) {
+	next := watchRepo{Owner: owner, Items: map[int]watchItem{}}
+	known := old != nil && strings.EqualFold(old.Owner, owner) // whose each item was, as the owner sees it
 	if old != nil {
 		next.Since, next.Merged, next.Closed, next.Tags = old.Since, old.Merged, slices.Clone(old.Closed), slices.Clone(old.Tags)
 		for n, it := range old.Items {
@@ -221,7 +270,9 @@ func watchDiff(repo string, old *watchRepo, cur watchedRepo, now time.Time) ([]R
 	}
 	var events []RepoEvent
 	add := func(kind string, n watchedItem, label string, at time.Time) {
-		events = append(events, RepoEvent{Kind: kind, Repo: repo, Number: n.Number, Title: n.Title, Label: label, At: at})
+		if kind == unassignedKind || assignedTo(owner, loginsOf(n.Assignees.Nodes)) { // what is not the owner's happens to someone else
+			events = append(events, RepoEvent{Kind: kind, Repo: repo, Number: n.Number, Title: n.Title, Label: label, At: at})
+		}
 	}
 	look := func(n watchedItem, pr bool) {
 		later(n.CreatedAt)
@@ -231,7 +282,8 @@ func watchDiff(repo string, old *watchRepo, cur watchedRepo, now time.Time) ([]R
 		if old != nil {
 			prev, had = old.Items[n.Number]
 		}
-		it := watchItem{PR: pr, Title: n.Title, Comments: n.Comments.TotalCount + n.Reviews.TotalCount, Draft: n.IsDraft, Updated: n.UpdatedAt, Seen: now}
+		it := watchItem{PR: pr, Title: n.Title, Comments: n.Comments.TotalCount + n.Reviews.TotalCount, Draft: n.IsDraft, Updated: n.UpdatedAt, Seen: now,
+			Others: !assignedTo(owner, loginsOf(n.Assignees.Nodes))}
 		for _, l := range n.Labels.Nodes {
 			it.Labels = append(it.Labels, l.Name)
 		}
@@ -263,6 +315,15 @@ func watchDiff(repo string, old *watchRepo, cur watchedRepo, now time.Time) ([]R
 		}
 		switch {
 		case old == nil:
+		case known && had && !prev.Others && it.Others: // taken from the owner
+			add(unassignedKind, n, "", n.UpdatedAt)
+		case known && had && prev.Others && !it.Others: // given to the owner: for the team, it has its labels and readiness now
+			for _, l := range it.Labels {
+				add(kind("labeled"), n, l, n.UpdatedAt)
+			}
+			if pr && !n.IsDraft {
+				add("pr-ready", n, "", n.UpdatedAt)
+			}
 		case reopened && !pr:
 			add("issue-reopened", n, "", n.UpdatedAt)
 		case !had: // new, unless it is an old one the organizer had not seen yet

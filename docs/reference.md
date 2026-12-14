@@ -90,7 +90,8 @@ and the agent's inbox when it did not.
 Agents clean up after themselves. Once a pull request or issue an agent worked on is merged or closed,
 the starter rules have it delete what it made for it: worktrees, build output, scratch folders, local
 branches, and its remote branch with `rota delete-branch <repository> <branch>`, which deletes the agent's
-own branch (`<agent>/<topic>`) whenever it asks, unless an open pull request comes from it or is based on
+own branch (`<owner>/<agent>/<topic>`, or `<agent>/<topic>` from before the team had an owner, when its
+pull request is the owner's) whenever it asks, unless an open pull request comes from it or is based on
 it: those are your review and a teammate's work. The shift's journal entry keeps the command that puts
 the branch back where it pointed. An agent deletes only its own files and branches. Each agent also has a disk cap (`disk_gb`, 100 GB by default; 0 is none): once claude ends,
 the machine that ran the shift measures the agent's work folder with `du`, the status, the console and
@@ -627,7 +628,7 @@ The Reviews tab, in the pages and the console, opens a pull request in
 the same vim-like keys in both (`?` lists them). `c` writes a note on the line, hunk, file or commit under
 the cursor, `C` on the whole change, `r` replies, and each note is saved as you type as a draft in your
 pending review on GitHub, which only you see. `S` sends them as one review; rota then leaves a note
-about the pull request in the inbox of the agent that wrote it (its branch is `<agent>/…`, or it carries
+about the pull request in the inbox of the agent that wrote it (its branch is `<owner>/<agent>/…`, or it carries
 `rota:<agent>`), which wakes it. `A`, or the Send button when you have no drafts, approves the pull
 request: rota puts `rota:approved` on it at once, as gh's login on this machine, and every agent
 whose role merges (its tools allow `rota merge`) is told: it merges once it is ready for review, as a
@@ -743,6 +744,45 @@ agent's checkouts of repositories no longer in its list (a clone named for its r
 one of the team's GitHub owners), unless one holds work found nowhere else: uncommitted changes,
 commits on no remote, a stash or other worktrees. That one is kept, and the journal says so, for you
 to delete once it is not needed.
+
+## Several people, a team each
+
+Each person runs a team of their own, on their own machine, and several teams may work in the same
+repositories. A team is its owner's: `owner` in rota.conf, a GitHub login, or by default the account
+`gh` is logged in with on the team machine (`gh config get -h github.com user`). An issue or a pull
+request is a team's while it is assigned to its owner, and only then:
+
+- **What the agents open is assigned to the owner.** rota adds the owner to every `gh issue create`
+  and `gh pr create` of a shift.
+- **You hand work to your team by assigning it to yourself** (with the `rota` label, for an issue the
+  agents should take), and to a colleague by assigning it to them. What is assigned to no one is no
+  one's: no team takes it until a person assigns it.
+- **The team leaves the rest alone.** The inbox's Issues and Reviews, the plan, the review order, the
+  triggers and the review notes rota reads leave out what is not the owner's. An issue or pull request
+  assigned to the owner since the organizer last looked comes to the agents as if its labels were put
+  on it then (and a ready pull request as made ready), so the planner and the triage take it up; one
+  taken from the owner tells the agent at work to stop working on it, and the notes about it wait
+  unread in the agents' inboxes until it is the owner's again.
+- **The guard.** Each shift's `gh`, `git` and `gloss` go through `rota guard` (a script for each, first
+  on the shift's PATH, in `.guard/` in the team folder). It refuses a comment, label, edit, review,
+  close or merge of an issue or pull request not assigned to the owner, by `gh`, `gh api` (REST or a
+  GraphQL mutation) or a gloss note; a push to, or the deletion of, a branch that is not the team's; and
+  a change to a label. A branch is the team's when its latest pull request is assigned to the owner, or,
+  with none, when it is named `<owner>/…`, as the agents name theirs (`<owner>/<agent>/<topic>`). The
+  repository's default branch is GitHub's branch protection's to guard, as it is for people. Reading is
+  never refused. rota merge and rota delete-branch hold to the same rules. The guard keeps an agent off
+  a colleague's work by mistake; only GitHub's permissions could stop one that set out to get around it,
+  and GitHub has none for one issue at a time.
+- **Labels are shared.** The organizer creates the labels a team needs where they are missing, and
+  changes no label that is there; `rota labels`, which you run, also corrects colors and descriptions.
+- **Your open work from before.** Once, when the organizer first starts with an owner, it assigns to the
+  owner the open issues labelled `rota` and the open pull requests that no one is assigned to and that
+  the owner or the team's agents' accounts opened (`.claimed` in the team folder records it). What
+  anyone else opened, such as a dependency bot's pull requests, waits for a person to assign it; a
+  bot's own settings may assign its pull requests to you (Dependabot's `assignees`).
+
+The release agent releases whatever is merged, colleagues' work included: in a repository several teams
+share, agree who runs one.
 
 ## Nothing waits forever
 

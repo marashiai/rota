@@ -377,6 +377,9 @@ type openItem struct {
 	// When GitHub last saw it change, its notes included, and where its notes stand.
 	Updated time.Time `json:"updated,omitzero"`
 	Talk    talk      `json:"talk,omitzero"`
+	// Others: it is assigned to no one or only to others, not to the team's owner (owner.go). The
+	// team's lists, notes and reviews leave it out; it is kept, as it is still open.
+	Others bool `json:"others,omitempty"`
 }
 
 // openFresh is how long GitHub's list of what is open is used before it is asked again, and
@@ -390,13 +393,11 @@ func (l openList) due() bool {
 	return time.Since(l.Time) > openFresh && time.Since(l.Tried) > openRetry
 }
 
-// PRAgent is the agent that wrote an open pull request of the team's, by its branch (<agent>/…) as
-// GitHub listed it last; "" when no agent of the team did.
+// PRAgent is the agent that wrote an open pull request of the team's, by its branch
+// (<owner>/<agent>/…, or <agent>/… from before) as GitHub listed it last; "" when no agent of the
+// team did.
 func (t *Team) PRAgent(repo string, number int) string {
-	if a, _, ok := strings.Cut(t.openWork().Repos[repo][number].Head, "/"); ok && t.Agent(a) != nil {
-		return a
-	}
-	return ""
+	return t.branchAgent(t.openWork().Repos[repo][number].Head)
 }
 
 // openWork is GitHub's last list of what is open; an older one than openFresh is refreshed in
@@ -558,6 +559,7 @@ func (t *Team) listOpen(repo string) (map[int]openItem, error) {
 		Deletions   int       `json:"deletions"`
 		Files       int       `json:"changedFiles"`
 		IsDraft     bool      `json:"isDraft"`
+		Assignees   []ghLogin `json:"assignees"`
 		Closes      []struct {
 			Number     int `json:"number"`
 			Repository struct {
@@ -573,12 +575,17 @@ func (t *Team) listOpen(repo string) (map[int]openItem, error) {
 		Title     string    `json:"title"`
 		Labels    []ghLabel `json:"labels"`
 		CreatedAt time.Time `json:"createdAt"`
+		Assignees []ghLogin `json:"assignees"`
 	}
-	ctx := context.Background()
-	if err := t.gh(ctx, &prs, "pr", "list", "-R", repo, "--state", "open", "--limit", strconv.Itoa(openLimit), "--json", "number,title,headRefName,baseRefName,headRefOid,updatedAt,body,labels,additions,deletions,changedFiles,isDraft,closingIssuesReferences"); err != nil {
+	owner, err := t.owner()
+	if err != nil {
 		return nil, err
 	}
-	if err := t.gh(ctx, &issues, "issue", "list", "-R", repo, "--state", "open", "--limit", strconv.Itoa(openLimit), "--json", "number,title,labels,createdAt"); err != nil {
+	ctx := context.Background()
+	if err := t.gh(ctx, &prs, "pr", "list", "-R", repo, "--state", "open", "--limit", strconv.Itoa(openLimit), "--json", "number,title,headRefName,baseRefName,headRefOid,updatedAt,body,labels,additions,deletions,changedFiles,isDraft,closingIssuesReferences,assignees"); err != nil {
+		return nil, err
+	}
+	if err := t.gh(ctx, &issues, "issue", "list", "-R", repo, "--state", "open", "--limit", strconv.Itoa(openLimit), "--json", "number,title,labels,createdAt,assignees"); err != nil {
 		return nil, err
 	}
 	names := func(ls []ghLabel) []string {
@@ -596,10 +603,10 @@ func (t *Team) listOpen(repo string) (map[int]openItem, error) {
 		}
 		items[p.Number] = openItem{Title: p.Title, PR: true, Head: p.HeadRefName, Base: p.BaseRefName, Deps: t.dependencies(p.Body, repo), Commit: p.HeadRefOid,
 			Issues: t.forIssues(p.Title, p.Body, repo, linked), Labels: names(p.Labels), Updated: p.UpdatedAt,
-			Add: p.Additions, Del: p.Deletions, Files: p.Files, Draft: p.IsDraft}
+			Add: p.Additions, Del: p.Deletions, Files: p.Files, Draft: p.IsDraft, Others: !assignedTo(owner, loginsOf(p.Assignees))}
 	}
 	for _, i := range issues {
-		items[i.Number] = openItem{Title: i.Title, Labels: names(i.Labels), Created: i.CreatedAt}
+		items[i.Number] = openItem{Title: i.Title, Labels: names(i.Labels), Created: i.CreatedAt, Others: !assignedTo(owner, loginsOf(i.Assignees))}
 	}
 	return items, nil
 }

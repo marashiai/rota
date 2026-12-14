@@ -1613,7 +1613,7 @@ func (t *Team) teamPRs() string {
 		items := l.Repos[repo]
 		for _, n := range slices.Sorted(maps.Keys(items)) {
 			it := items[n]
-			if !it.PR {
+			if !it.PR || it.Others {
 				continue
 			}
 			line := fmt.Sprintf("\n- %s#%d: %s", shortRef(repos, repo), n, it.Title)

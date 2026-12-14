@@ -63,8 +63,9 @@ commands:
                 which go in at {rules}, are in rules.md in the team folder
 
 in an agent's shift:
-  labels            create or correct the team's labels (name, color, description) in every team
-                    repository; the organizer does it when it starts and when the team changes
+  labels            create the team's missing labels in every team repository, and correct the
+                    color and description of those that differ from the settings; the organizer
+                    only creates the missing ones, as every team in a repository shares them
   merge <repo>#<n> <head commit>
                     squash-merge a pull request at the commit checked, unless it carries the
                     hold_label, once what it depends on is merged or closed without that label,
@@ -105,6 +106,13 @@ flags:
 `
 
 func main() {
+	if len(os.Args) > 2 && os.Args[1] == "guard" { // a shift's gh, git or gloss (core/guard.go): not for people
+		if err := core.Guard(os.Args[2], os.Args[3:]); err != nil {
+			fmt.Fprintln(os.Stderr, "rota's guard:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	self, _ := os.Executable()
 	bundle := strings.Contains(self, ".app/Contents/MacOS/")
 	if bundle { // opened from Spotlight or Finder: no PATH, and none of the shell's variables
@@ -324,7 +332,7 @@ func command(ctx context.Context, args []string, root, conf string, now time.Tim
 			return true // its log is gone
 		})
 	case "labels":
-		changed, err := t.SyncLabels(ctx)
+		changed, err := t.SyncLabels(ctx, true)
 		for _, c := range changed {
 			fmt.Println(c)
 		}
@@ -383,7 +391,7 @@ func command(ctx context.Context, args []string, root, conf string, now time.Tim
 		}
 		fmt.Printf("the Reviews tab lists %d pull requests in this order, each after the open ones it waits for.\n", len(args)-1-len(unknown))
 		if len(unknown) > 0 {
-			fmt.Printf("GitHub did not list these as open pull requests when rota last asked, a few minutes ago at most; they are not shown: %s\n", strings.Join(unknown, ", "))
+			fmt.Printf("GitHub did not list these as open pull requests assigned to the team's owner when rota last asked, a few minutes ago at most; they are not shown: %s\n", strings.Join(unknown, ", "))
 		}
 		return nil
 	case "work-order":
@@ -413,7 +421,7 @@ func command(ctx context.Context, args []string, root, conf string, now time.Tim
 		p := t.Plan()
 		fmt.Printf("the plan holds %d issues in this order and leaves %d out for now; roles read it as {plan}, and the Issues tab lists them in that order.\n", len(p.Issues), len(p.Out))
 		if len(unknown) > 0 {
-			fmt.Printf("GitHub did not list these as open issues when rota last asked, a few minutes ago at most; the plan does not show them: %s\n", strings.Join(unknown, ", "))
+			fmt.Printf("GitHub did not list these as open issues assigned to the team's owner when rota last asked, a few minutes ago at most; the plan does not show them: %s\n", strings.Join(unknown, ", "))
 		}
 		return nil
 	case "ask":

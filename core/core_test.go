@@ -346,7 +346,15 @@ case "$1 $2" in "label list") r=${4#o/}; cat `+dir+`/$r.json 2>/dev/null || echo
 	right, _ := json.Marshal(want)
 	write(t, filepath.Join(dir, "one.json"), string(right))
 	write(t, filepath.Join(dir, "two.json"), `[{"name":"RoTa","color":"c2e0c6","description":""},{"name":"priority:high","color":"B60205","description":"Fix first"}]`)
-	changed, err := team.SyncLabels(context.Background())
+	changed, err := team.SyncLabels(context.Background(), false)
+	if err != nil || len(changed) != len(want)-2 {
+		t.Fatalf("the organizer creates in o/two every label it misses, and changes none there: %v %q", err, changed)
+	}
+	if log, _ := os.ReadFile(filepath.Join(dir, "log")); strings.Contains(string(log), "label edit") {
+		t.Fatalf("other teams share a repository's labels: the organizer changes none of them\n%s", log)
+	}
+	os.Remove(filepath.Join(dir, "log"))
+	changed, err = team.SyncLabels(context.Background(), true)
 	if err != nil || len(changed) != len(want)-1 {
 		t.Fatalf("o/two gets every label but one right one: %v %q", err, changed)
 	}

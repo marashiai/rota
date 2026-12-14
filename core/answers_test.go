@@ -18,6 +18,7 @@ func TestMain(m *testing.M) {
 	reviewLoader = func() (func(context.Context, review.Ref) (*review.Review, error), error) {
 		return nil, errors.New("no GitHub in tests")
 	}
+	activeLogin = func() (string, error) { return "", nil } // no owner: everything is the team's, unless a test names one
 	os.Exit(m.Run())
 }
 
