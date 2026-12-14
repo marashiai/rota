@@ -370,28 +370,3 @@ func TestTheGuardStandsInFrontOfTheTools(t *testing.T) {
 		t.Fatal("a tool this machine lacks gets no script")
 	}
 }
-
-// Once, the team takes over the open work it made before it had an owner: what its owner or its
-// agents opened and no one is assigned to. What a colleague opened stays as it is.
-func TestTheTeamClaimsItsOwnOpenWorkOnce(t *testing.T) {
-	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: amin\ndefault_gh_user: amin-bot\n")
-	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
-	dir, _ := fakeGitHub(t)
-	answer(t, dir, "issue_list_-R_o/app", `[{"number":1,"author":{"login":"amin-bot"},"assignees":[]},{"number":2,"author":{"login":"bob"},"assignees":[]},{"number":3,"author":{"login":"amin-bot"},"assignees":[{"login":"bob"}]}]`)
-	answer(t, dir, "pr_list_-R_o/app", `[{"number":4,"author":{"login":"Amin"},"assignees":[]},{"number":5,"author":{"login":"app/dependabot"},"assignees":[]}]`)
-	answer(t, dir, "issue_edit", ``)
-	answer(t, dir, "pr_edit", ``)
-	team := open(t, root)
-	claimed, err := team.claimOnce(context.Background())
-	if err != nil || !slices.Equal(claimed, []string{"o/app#1", "o/app#4"}) {
-		t.Fatalf("what the owner and the agents opened, assigned to no one: %q %v", claimed, err)
-	}
-	if log := ghLog(dir); !strings.Contains(log, "issue list -R o/app --state open --limit 1000 --json number,author,assignees --label rota") || !strings.Contains(log, "issue edit 1 -R o/app --add-assignee amin") {
-		t.Fatalf("the team's issues, labelled rota:\n%s", log)
-	}
-	os.Remove(filepath.Join(dir, "log"))
-	if claimed, err := team.claimOnce(context.Background()); err != nil || len(claimed) != 0 || ghLog(dir) != "" {
-		t.Fatalf("once only: %q %v", claimed, err)
-	}
-}

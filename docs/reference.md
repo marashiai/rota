@@ -775,11 +775,9 @@ request is a team's while it is assigned to its owner, and only then:
   and GitHub has none for one issue at a time.
 - **Labels are shared.** The organizer creates the labels a team needs where they are missing, and
   changes no label that is there; `rota labels`, which you run, also corrects colors and descriptions.
-- **Your open work from before.** Once, when the organizer first starts with an owner, it assigns to the
-  owner the open issues labelled `rota` and the open pull requests that no one is assigned to and that
-  the owner or the team's agents' accounts opened (`.claimed` in the team folder records it). What
-  anyone else opened, such as a dependency bot's pull requests, waits for a person to assign it; a
-  bot's own settings may assign its pull requests to you (Dependabot's `assignees`).
+- **rota assigns nothing it did not open.** What was open before, or what anyone else opens, such as
+  a dependency bot's pull requests, waits until a person assigns it; a bot's own settings may assign
+  its pull requests to you (Dependabot's `assignees`).
 
 The release agent releases whatever is merged, colleagues' work included: in a repository several teams
 share, agree who runs one.

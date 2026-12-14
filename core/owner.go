@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -116,74 +115,6 @@ func ownBranch(ctx context.Context, gh ghRunner, owner, repo, branch string) (bo
 		return true, "", nil
 	}
 	return false, fmt.Sprintf("%s is not this team's: no pull request assigned to %s comes from it, and the team names the branches it starts %s/<agent>/<topic>", branch, owner, owner), nil
-}
-
-// claimedFile records that the team took over, once, the open issues and pull requests it had
-// made before teams worked for an owner.
-const claimedFile = ".claimed"
-
-// claimOnce assigns to the owner, once, the open issues labelled rota and the open pull requests,
-// in the team's repositories, that are assigned to no one and were opened by the owner or by an
-// account the team's agents act as: before teams worked for an owner, all of them were the team's.
-// What anyone else opened stays as it is. It says what it assigned.
-func (t *Team) claimOnce(ctx context.Context) ([]string, error) {
-	if fileExists(t.Path(claimedFile)) {
-		return nil, nil
-	}
-	owner, err := t.owner()
-	if err != nil || owner == "" {
-		return nil, err
-	}
-	ours := []string{owner}
-	for _, u := range append([]string{t.Def.GhUser}, t.agentGhUsers()...) {
-		if u != "" {
-			ours = append(ours, u)
-		}
-	}
-	var claimed, failed []string
-	for _, repo := range t.teamRepos() {
-		for _, kind := range []string{"issue", "pr"} {
-			args := []string{kind, "list", "-R", repo, "--state", "open", "--limit", strconv.Itoa(openLimit), "--json", "number,author,assignees"}
-			if kind == "issue" {
-				args = append(args, "--label", "rota")
-			}
-			var items []struct {
-				Number    int       `json:"number"`
-				Author    ghLogin   `json:"author"`
-				Assignees []ghLogin `json:"assignees"`
-			}
-			if err := t.gh(ctx, &items, args...); err != nil {
-				failed = append(failed, repo+": "+err.Error())
-				continue
-			}
-			for _, it := range items {
-				if len(it.Assignees) > 0 || !slices.ContainsFunc(ours, func(u string) bool { return strings.EqualFold(u, it.Author.Login) }) {
-					continue
-				}
-				ref := repo + "#" + strconv.Itoa(it.Number)
-				if err := t.gh(ctx, nil, kind, "edit", strconv.Itoa(it.Number), "-R", repo, "--add-assignee", owner); err != nil {
-					failed = append(failed, ref+": "+err.Error())
-					continue
-				}
-				claimed = append(claimed, ref)
-			}
-		}
-	}
-	if len(failed) > 0 {
-		return claimed, fmt.Errorf("assigning the team's open issues and pull requests to %s: %s", owner, strings.Join(failed, "; "))
-	}
-	return claimed, os.WriteFile(t.Path(claimedFile), []byte(owner+"\n"), 0o644)
-}
-
-// agentGhUsers are the gh logins the team's agents act as, besides the default.
-func (t *Team) agentGhUsers() []string {
-	var out []string
-	for _, a := range t.Agents {
-		if a.GhUser != "" && !slices.Contains(out, a.GhUser) {
-			out = append(out, a.GhUser)
-		}
-	}
-	return out
 }
 
 // heldNotes splits an agent's notes: those it reads now, and those about an open issue or pull

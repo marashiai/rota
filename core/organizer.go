@@ -73,7 +73,6 @@ func Organize(ctx context.Context, root, conf string) error {
 		}
 		if err == nil {
 			o.syncLabels(ctx, t)
-			o.claim(ctx, t)
 		}
 		switch {
 		case err != nil:
@@ -160,8 +159,7 @@ func (o *organizer) watchRepos(ctx context.Context, root, conf string) {
 	}
 }
 
-// labelSync says whether the organizer keeps the team's labels on GitHub, and assigns the owner
-// what the team opened before it had one; tests turn it off.
+// labelSync says whether the organizer keeps the team's labels on GitHub; tests turn it off.
 var labelSync = true
 
 // syncLabels creates the team's missing labels in the background, when the organizer starts and
@@ -188,30 +186,6 @@ func (o *organizer) syncLabels(ctx context.Context, t *Team) {
 			o.labeled = key
 		}
 		o.labeling = false
-		o.mu.Unlock()
-	}()
-}
-
-// claim assigns to the owner, once and in the background, what the team opened before it had an
-// owner (claimOnce); after a failure, at the next look.
-func (o *organizer) claim(ctx context.Context, t *Team) {
-	o.mu.Lock()
-	if !labelSync || o.claiming || fileExists(t.Path(claimedFile)) {
-		o.mu.Unlock()
-		return
-	}
-	o.claiming = true
-	o.mu.Unlock()
-	go func() {
-		claimed, err := t.claimOnce(ctx)
-		if len(claimed) > 0 {
-			logf("assigned to the team's owner, as the team opened them before it had one: %s", strings.Join(claimed, ", "))
-		}
-		if err != nil {
-			logf("warn: %v", err)
-		}
-		o.mu.Lock()
-		o.claiming = false
 		o.mu.Unlock()
 	}()
 }
@@ -331,7 +305,6 @@ type organizer struct {
 	wake     chan time.Time // a request to run now, with the time it was made
 	labeled  string         // the team labels last made right on GitHub (labelsKey)
 	labeling bool
-	claiming bool // claimOnce is under way
 }
 
 func (o *organizer) addr() string {
