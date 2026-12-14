@@ -46,7 +46,8 @@ You need:
    open it, drag rota to Applications and open it from there. The app isn't signed with an Apple
    Developer ID, so macOS refuses to open it the first time: open System Settings › Privacy & Security,
    click Open Anyway next to the message about rota, and confirm. rota appears in the menu bar and puts
-   the `rota` and `gloss` commands in `~/.local/bin`.
+   the `rota` and `gloss` commands in `~/.local/bin`. From then on it updates itself: once a day it
+   installs a new release, if there is one (`auto_update: false` in rota.conf turns that off).
 
 2. **Set up your team with one prompt.** Open a terminal, start Claude Code with `claude`, and paste:
 

@@ -60,6 +60,8 @@ type Config struct {
 
 	TrayAutostart bool `key:"tray_autostart_organizer" default:"false" section:"Menu bar (macOS)" help:"opening the app also starts the organizer"`
 
+	AutoUpdate bool `key:"auto_update" default:"true" section:"Updates" help:"the organizer looks for a new release of rota once a day and installs it in the app's place, then restarts with it between shifts, or stops the running shift between its steps and resumes it in the new one; only the app on an Apple Silicon Mac updates itself, not a rota built from source"`
+
 	SyncRepos bool   `key:"sync_repos" default:"true" section:"Repositories and git" help:"clone or fast-forward each agent's repositories before its shift"`
 	CloneCmd  string `key:"clone_cmd" default:"gh repo clone {repo} {dir}" help:"how a missing repository is cloned; {repo} {dir} {name} are replaced"`
 	Commit    bool   `key:"commit" default:"true" help:"commit journal, inbox and spend.csv when the team folder is a git repository"`

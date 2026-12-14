@@ -60,6 +60,7 @@ func Organize(ctx context.Context, root, conf string) error {
 	o.hub = newHub(t.Config)
 	go o.followListen(ctx, root, conf) // hosts join where the settings say, as they change
 	go o.watchRepos(ctx, root, conf)   // the agents' triggers on GitHub
+	go o.autoUpdate(ctx, root, conf)   // a new release of rota, installed in the app's place
 	kicked, warned := false, ""
 	for {
 		o.updateSelf(ctx, self)    // between shifts: a new rota takes this process's place

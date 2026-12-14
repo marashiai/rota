@@ -414,6 +414,15 @@ signed with an Apple Developer ID, so macOS refuses to open a copy downloaded in
 time: allow it in System Settings › Privacy & Security with Open Anyway. The app imports PATH from your
 login shell, so `claude`, `gh` and `git` are found.
 
+The app updates itself. Once a day, starting two minutes after it starts, the organizer asks GitHub for
+rota's latest release. When that is newer than the version it runs, it downloads the release's disk image and
+checks it against the release's `SHA256SUMS`. It then copies the app out of the image, checks that the new app
+runs and is that release, and swaps it in for the installed `rota.app`; the organizer takes it from there as
+below. A failure leaves the app as it was, is said once in rota.log, and is tried again an hour later. Set
+`auto_update: false` in rota.conf to update only by hand. A rota built from source, or one on an Intel Mac, never
+updates itself, since the releases hold only the app for Apple Silicon Macs. The organizer sends GitHub nothing
+but rota's version.
+
 A running organizer notices when another rota is installed where it was started from, and restarts
 with it within seconds: the pages and the schedule are the new version's without anyone restarting
 it, and it stays the same process, so the menu bar that started it still controls it. A shift that

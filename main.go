@@ -106,6 +106,7 @@ flags:
 `
 
 func main() {
+	core.Version = version
 	if len(os.Args) > 2 && os.Args[1] == "guard" { // a shift's gh, git or gloss (core/guard.go): not for people
 		if err := core.Guard(os.Args[2], os.Args[3:]); err != nil {
 			fmt.Fprintln(os.Stderr, "rota's guard:", err)
