@@ -34,20 +34,23 @@ func (r Read) Has(rv *Review, t *Thread, n *Note) bool {
 	return !upto.IsZero() && !n.Created.After(upto)
 }
 
-// Folded says whether t shows folded: the reviewer has read every note in it, and it holds no
-// draft of theirs.
+// Folded says whether t shows folded: it holds no draft of the reviewer's, and they have read
+// every note in it, or it is resolved.
 func (r Read) Folded(rv *Review, t *Thread) bool {
 	for _, n := range t.Notes {
-		if n.Draft || !r.Has(rv, t, n) {
+		if n.Draft || !t.Resolved && !r.Has(rv, t, n) {
 			return false
 		}
 	}
 	return true
 }
 
-// New counts the notes in ts the reviewer has not read.
+// New counts the notes in ts the reviewer has not read, in threads that are not resolved.
 func (r Read) New(rv *Review, ts []*Thread) (n int) {
 	for _, t := range ts {
+		if t.Resolved {
+			continue
+		}
 		for _, x := range t.Notes {
 			if !r.Has(rv, t, x) {
 				n++

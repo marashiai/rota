@@ -787,6 +787,12 @@ request is a team's while it is assigned to its owner, and only then:
   never refused. rota merge and rota delete-branch hold to the same rules. The guard keeps an agent off
   a colleague's work by mistake; only GitHub's permissions could stop one that set out to get around it,
   and GitHub has none for one issue at a time.
+- **Notes that no longer hold fold.** The human reads every note that is not resolved as true of the
+  code now. When an agent marks a pull request ready (`gh pr ready`), the guard resolves the agents'
+  notes on lines a later commit changed, unless a person wrote in the thread, and tells the agent
+  which, so it can post again what still holds. An agent resolves its other notes that no longer hold
+  with `gloss resolve`, as the team's rules ask. A reply the human sends from gloss into a resolved
+  thread opens it again; one sent from github.com does not.
 - **Labels are shared.** The organizer creates the labels a team needs where they are missing, and
   changes no label that is there; `rota labels`, which you run, also corrects colors and descriptions.
 - **rota assigns nothing it did not open.** What was open before, or what anyone else opens, such as

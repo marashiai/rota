@@ -17,7 +17,7 @@ const loadQuery = `query($owner:String!,$name:String!,$number:Int!){
       reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved isOutdated path line originalLine diffSide subjectType
         comments(first:100){pageInfo{hasNextPage} nodes{id databaseId body url createdAt state author{login} pullRequestReview{id}}}}}
       reviews(first:100){pageInfo{hasNextPage} nodes{id body url state createdAt submittedAt authorAssociation author{login}}}
-      comments(first:100){pageInfo{hasNextPage} nodes{id body url createdAt author{login}}}
+      comments(first:100){pageInfo{hasNextPage} nodes{id body url createdAt isMinimized author{login}}}
     }
   }
 }`
@@ -107,11 +107,12 @@ type loadData struct {
 			Comments struct {
 				PageInfo page `json:"pageInfo"`
 				Nodes    []struct {
-					ID        string    `json:"id"`
-					Body      string    `json:"body"`
-					URL       string    `json:"url"`
-					CreatedAt time.Time `json:"createdAt"`
-					Author    *login    `json:"author"`
+					ID          string    `json:"id"`
+					Body        string    `json:"body"`
+					URL         string    `json:"url"`
+					CreatedAt   time.Time `json:"createdAt"`
+					IsMinimized bool      `json:"isMinimized"`
+					Author      *login    `json:"author"`
 				} `json:"nodes"`
 			} `json:"comments"`
 		} `json:"pullRequest"`
@@ -261,6 +262,9 @@ func (c *Client) Load(ctx context.Context, ref Ref) (*Review, error) {
 	for _, cm := range pr.Comments.Nodes {
 		n, m := note(cm.ID, cm.Author.name(), cm.Body, cm.URL, cm.CreatedAt, false, inIssue)
 		place(n, m)
+		if t := byNote[n.ID]; t != nil && cm.IsMinimized { // hidden on GitHub: resolved (resolve.go)
+			t.Resolved = true
+		}
 	}
 	sort.SliceStable(replies, func(i, j int) bool { return replies[i].n.Created.Before(replies[j].n.Created) })
 	for _, r := range replies {

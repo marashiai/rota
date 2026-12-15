@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"rota/gloss/review"
 )
@@ -161,9 +162,10 @@ func ghAt(path string) ghRunner {
 }
 
 type guard struct {
-	owner string
-	run   ghRunner // the real gh
-	git   string   // the real git
+	owner    string
+	run      ghRunner // the real gh
+	git      string   // the real git
+	glossAPI string   // GitHub's API for gloss: api.github.com unless set (tests)
 }
 
 // ghItemChanges are the gh commands that change the issue or pull request they name.
@@ -207,7 +209,51 @@ func (g guard) gh(ctx context.Context, args []string) ([]string, error) {
 	if logins := loginsOf(it.Assignees); !assignedTo(g.owner, logins) {
 		return nil, notAssigned(it.URL, g.owner, logins)
 	}
+	if cmd == "pr" && verb == "ready" && !slices.Contains(args, "--undo") {
+		g.resolveSuperseded(ctx, it.URL)
+	}
 	return args, nil
+}
+
+// resolveSuperseded resolves, as a pull request is marked ready for review, the agents' notes on
+// lines a later commit changed (review.Superseded): they speak of code that is gone, and the human
+// would read them as true of the code now. It tells the agent which, so it can post again what
+// still holds, and never stops the command.
+func (g guard) resolveSuperseded(ctx context.Context, url string) {
+	ids, err := g.superseded(ctx, url)
+	switch {
+	case err != nil:
+		fmt.Fprintf(os.Stderr, "rota: could not resolve the notes on lines a later commit changed (%v): resolve yours that no longer hold with gloss resolve\n", err)
+	case len(ids) > 0:
+		fmt.Fprintf(os.Stderr, "rota: resolved %d note(s) on lines a later commit changed: %s. Post again, on the line as it is now, what still holds of yours.\n", len(ids), strings.Join(ids, ", "))
+	}
+}
+
+func (g guard) superseded(ctx context.Context, url string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	var token string
+	if err := g.run(ctx, &token, "auth", "token"); err != nil {
+		return nil, err
+	}
+	ref, err := review.ParseRef(url, "")
+	if err != nil {
+		return nil, err
+	}
+	c := review.NewClient(strings.TrimSpace(token))
+	if g.glossAPI != "" {
+		c.API = g.glossAPI
+	}
+	rv, err := c.Load(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	done, err := c.ResolveSuperseded(ctx, rv)
+	ids := make([]string, len(done))
+	for i, t := range done {
+		ids[i] = t.ID
+	}
+	return ids, err
 }
 
 // withAssignee adds the owner to a gh issue create or gh pr create that does not assign it.
@@ -639,7 +685,7 @@ func pushedBranches(out string) (to string, branches []string) {
 }
 
 // glossWrites are gloss's commands that write on a pull request.
-var glossWrites = []string{"note", "post", "reply"}
+var glossWrites = []string{"note", "post", "reply", "resolve"}
 
 // gloss checks a gloss command that writes on a pull request: it must be assigned to the owner.
 func (g guard) gloss(ctx context.Context, args []string) error {

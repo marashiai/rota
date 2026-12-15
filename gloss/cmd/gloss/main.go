@@ -40,6 +40,8 @@ Writing under a name (agents), published at once:
                                         on the whole change; on its diff (--file); on a commit; on the commit's own diff
   gloss post  <pr> --as <name> < notes.json     many notes: [{"commit","file","line","old","hunk","text"}]
   gloss reply <pr> <note-id> --as <name> --text <text>
+  gloss resolve <pr> <note-id>... --as <name>
+                                        threads you began whose notes no longer hold: they fold
 
 Reviewing:
   gloss review <pr> [--on-send <command>]
@@ -241,6 +243,26 @@ func run(ctx context.Context, argv []string, stdin io.Reader, out io.Writer) err
 			return err
 		}
 		return printIDs(a, out, []string{id})
+	case "resolve":
+		if len(a.pos) < 2 {
+			return errors.New("resolve: which notes? (their ids, from gloss notes)")
+		}
+		author := a.author()
+		if author == "" {
+			return errors.New("resolve: say who resolves with --as <name> (or $GLOSS_AUTHOR)")
+		}
+		for _, id := range a.pos[1:] {
+			if err := c.Resolve(ctx, rv, author, id); err != nil {
+				return err
+			}
+			if !a.has("json") {
+				fmt.Fprintln(out, "resolved", id)
+			}
+		}
+		if a.has("json") {
+			return json.NewEncoder(out).Encode(map[string]any{"ids": a.pos[1:]})
+		}
+		return nil
 	}
 	return fmt.Errorf("no command %q\n\n%s", cmd, usage)
 }

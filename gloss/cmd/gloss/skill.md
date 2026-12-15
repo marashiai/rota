@@ -69,6 +69,16 @@ note on the file instead.
 notes in place. `--json` prints any of these as JSON. `--text -` reads the text from standard
 input, for long notes.
 
+## When you push: keep your notes true
+
+The reviewer reads every note that is not resolved as true of the code now. After you push to a
+pull request, read your notes on it (`gloss notes <pr>`) and resolve each one that no longer holds:
+`gloss resolve <pr> <note-id> --as <name>`, which folds it in gloss's views and on GitHub. When
+your note on the whole change no longer says where the pull request stands, post a new one and
+resolve the old. A note on a line a later commit changed shows as "changed by a later commit":
+resolve it, and post again on the line as it is now what still holds. You resolve only threads you
+began that no person wrote in: those stay open for them, so answer there when one waits on you.
+
 Do not reply to a thread that is not waiting on you. Never write a note without your name: `--as`, or
 `$GLOSS_AUTHOR` when it is set.
 

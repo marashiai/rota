@@ -69,8 +69,9 @@
   }
   // a PR comment from the reviewer's account may be an agent's: not surely theirs
   const has = (r, t, n) => { const upto = Math.max(r.all, r.threads[t.id] || 0); return n.draft || isMine(n) && !n.pr_comment || upto > 0 && ms(n.created) <= upto; };
-  const isNew = (t, n) => !has(S.read, t, n);
-  const folded = t => !S.unfold[t.id] && t.notes.every(n => !n.draft && has(S.read, t, n));
+  // a resolved thread no longer holds: it folds, and its notes are not new
+  const isNew = (t, n) => !t.resolved && !has(S.read, t, n);
+  const folded = t => !S.unfold[t.id] && t.notes.every(n => !n.draft && (t.resolved || has(S.read, t, n)));
   const latest = t => Math.max(0, ...t.notes.filter(n => !n.draft).map(n => ms(n.created)));
   function mark(r, t, at) { if (at > (r.threads[t.id] || 0)) r.threads[t.id] = at; }
   function newIn(ts) { let c = 0; for (const t of ts) for (const n of t.notes) if (isNew(t, n)) c++; return c; }
@@ -280,7 +281,8 @@
     const n = t.notes[0], r = t.notes.length - 1;
     return `<div class="thread folded item" data-kind="fold" data-id="${esc(n.id)}" data-thread="${esc(t.id)}" title="Open it (z)">` +
       `<span class="by">▸ <b>${you(n) ? 'you' : esc(n.author)}</b> · ${esc(when(n.created))}</span><span class="gist">${esc(gist(n.text))}</span>` +
-      (r ? `<span class="by">${r} repl${r === 1 ? 'y' : 'ies'}</span>` : '') + '</div>';
+      (r ? `<span class="by">${r} repl${r === 1 ? 'y' : 'ies'}</span>` : '') +
+      (t.resolved ? '<span class="by">resolved</span>' : '') + '</div>';
   }
 
   // gist is how a note starts: its first line with text, without Markdown's marks
@@ -335,7 +337,7 @@
     const open = ts.filter(t => !folded(t));
     if (ts.length - open.length >= 2 && !S.showRead[S.view]) {
       const n = ts.filter(folded).reduce((a, t) => a + t.notes.length, 0);
-      h += `<div class="folds item" data-kind="folds" data-id="v${S.view}" title="Show them (z)">▸ ${n} notes you have read · show them</div>`;
+      h += `<div class="folds item" data-kind="folds" data-id="v${S.view}" title="Show them (z)">▸ ${n} notes read or resolved · show them</div>`;
       ts = open;
     }
     for (const t of ts) h += threadHTML(t, where(t, loose));

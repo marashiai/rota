@@ -217,7 +217,7 @@ func TestReadNotesFold(t *testing.T) {
 	if got, want := kinds(), []string{"folds:", "note:w0", "note:w3", "note:l", "note:l2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("the notes: %v, want %v\n%s", got, want, text())
 	}
-	for _, want := range []string{"▸ 2 notes you have read", "An earlier report.", "Changed as asked.", "because c"} {
+	for _, want := range []string{"▸ 2 notes read or resolved", "An earlier report.", "Changed as asked.", "because c"} {
 		if !strings.Contains(text(), want) {
 			t.Errorf("lacks %q:\n%s", want, text())
 		}

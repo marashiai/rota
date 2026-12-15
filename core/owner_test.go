@@ -282,6 +282,7 @@ func TestTheGuardRefusesChangesToOthersWork(t *testing.T) {
 		t.Fatal("by gh label too")
 	}
 	refused("a gloss reply", g.gloss(ctx, []string{"reply", "o/app#5", "n1", "--as", "dev", "--text", "done"}))
+	refused("resolving a note", g.gloss(ctx, []string{"resolve", "o/app#5", "n1", "--as", "dev"}))
 	if err := g.gloss(ctx, []string{"notes", "o/app#5"}); err != nil {
 		t.Fatalf("gloss reads: %v", err)
 	}

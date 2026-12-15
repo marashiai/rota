@@ -269,6 +269,9 @@ func (c *Client) Send(ctx context.Context, rv *Review) (int, error) {
 	if err := c.dropApproval(ctx, rv); err != nil {
 		return 0, err
 	}
+	if err := c.reopen(ctx, rv); err != nil {
+		return 0, err
+	}
 	if err := c.submit(ctx, rv, "COMMENT"); err != nil {
 		return 0, fmt.Errorf("send: %w", err)
 	}
@@ -286,6 +289,9 @@ func (c *Client) Approve(ctx context.Context, rv *Review) (int, error) {
 		return 0, fmt.Errorf("%s is %s", rv.PR, strings.ToLower(rv.State))
 	}
 	n := rv.Drafts()
+	if err := c.reopen(ctx, rv); err != nil {
+		return 0, err
+	}
 	if _, err := c.addSection(ctx, rv, section{Meta: Meta{Approval: true}, Text: "Approved."}); err != nil {
 		return 0, err
 	}

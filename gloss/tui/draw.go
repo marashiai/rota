@@ -232,7 +232,7 @@ func (m *model) notes(b *builder, heading string, ts []*review.Thread, whole, lo
 	}
 	if len(ts)-len(open) >= 2 && !m.showRead[m.view] { // the read ones fold into one line
 		it := b.begin(item{kind: "folds", view: m.view})
-		b.add(it, sp(2), seg{sDim, fmt.Sprintf("▸ %d notes you have read · z shows them", read)})
+		b.add(it, sp(2), seg{sDim, fmt.Sprintf("▸ %d notes read or resolved · z shows them", read)})
 		ts = open
 	}
 	for _, t := range ts {
@@ -687,6 +687,7 @@ var helpText = []string{
 	"  A note you have read shows folded, on one line, the next time you open the review; the",
 	"  read notes on the whole change or a commit fold into a single line. You have read a note",
 	"  once it was on the screen, or once you fold it. New ones say new.",
+	"  A resolved note no longer holds: it shows folded too.",
 	"",
 	"  In the editor: Esc or Ctrl+S closes. A note is saved to your pending review on GitHub as",
 	"  you type; only you see it until you send. Ctrl+A/E line start/end, Ctrl+U/K/W delete.",
