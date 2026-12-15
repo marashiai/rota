@@ -48,7 +48,7 @@ func team(t *testing.T) string {
 		`echo '{"type":"user","message":{"content":[{"type":"tool_result","content":"# hello"}]}}'`+"\n"+
 		`echo '{"type":"result","subtype":"success","is_error":false,"result":"## Summary\ndone","num_turns":1,"session_id":"sess-42","usage":{}}'`+"\n")
 	os.Chmod(stub, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nweb: off\nclaude_bin: "+stub+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: tester\ncommit: false\nsync_repos: false\nweb: off\nclaude_bin: "+stub+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	return root
 }

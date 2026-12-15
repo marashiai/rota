@@ -53,7 +53,7 @@ func newTestConsole(t *testing.T) (*console, string) {
 		`echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}'`+"\n"+
 		`printf '{"type":"result","subtype":"success","is_error":false,"result":"ran in %s","num_turns":3,"session_id":"s1","usage":{}}' "$PWD"`+"\n")
 	os.Chmod(stub, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nweb: off\nclaude_bin: "+stub+"\ntick_minutes: 60            # how often\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: tester\ncommit: false\nsync_repos: false\nweb: off\nclaude_bin: "+stub+"\ntick_minutes: 60            # how often\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nweight: 3\n---\nAlpha fixes **bugs**.\n")
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: false\npriority: 5\n---\nBeta.\n")
 	write(t, filepath.Join(root, "reports", "2026-10-29.md"), "# What changed\n\n## Merged\n\n- backend#63\n")

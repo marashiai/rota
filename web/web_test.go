@@ -41,7 +41,7 @@ func team(t *testing.T) (root string, srv *httptest.Server) {
 		`echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}'`+"\n"+
 		`printf '{"type":"result","subtype":"success","is_error":false,"result":"ran in %s","num_turns":3,"session_id":"s1","usage":{}}' "$PWD"`+"\n")
 	os.Chmod(stub, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+stub+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: tester\ncommit: false\nsync_repos: false\nclaude_bin: "+stub+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nweight: 3\n---\nAlpha fixes **bugs**.\n")
 	write(t, filepath.Join(root, "inbox", "gone.json"), `[{"id":"g1","at":"2026-10-29T10:00:00Z","from":"human","text":"a note for a removed agent"}]`)
 	write(t, filepath.Join(root, "hosts.json"), `{"linux1":{"hash":"x"}}`)
