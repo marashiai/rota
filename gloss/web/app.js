@@ -33,7 +33,7 @@
   // folded; saved: what the server keeps; seen: what was on the screen since, for it to keep;
   // unfold: threads opened again; showRead: views whose read notes show one by one.
   const S = { rv: null, view: 0, files: {}, loading: {}, items: [], cur: 0, editor: null, key: '', chain: Promise.resolve(), modal: null,
-    open: {}, expanded: {}, fold: {}, statusT: 0, busy: false, gen: 0, picking: false, pickCur: 0, side: store.get('side') !== '0',
+    open: {}, more: {}, expanded: {}, fold: {}, statusT: 0, busy: false, gen: 0, picking: false, pickCur: 0, side: store.get('side') !== '0',
     read: noneRead(), saved: noneRead(), seen: noneRead(), unfold: {}, showRead: {} };
 
   function status(msg, err) {
@@ -206,9 +206,12 @@
     return s.replace(/\u0000(\d+)\u0000/g, (_, n) => `<code>${esc(codes[+n])}</code>`);
   }
 
-  function md(src) {
+  // GitHub's own HTML that descriptions use is drawn as GitHub draws it, and no other: a section
+  // that opens and closes (<details>, with its <summary>), kept open or closed by key as the reader
+  // left it when the page is drawn again, and comments (<!-- -->), which GitHub does not show.
+  function md(src, key = '') {
     const out = [], lines = String(src ?? '').replace(/\r\n/g, '\n').split('\n');
-    let para = [], list = null;
+    let para = [], list = null, depth = 0, n = 0, comment = false;
     const flush = () => {
       if (para.length) { out.push(`<p>${inline(para.join('\n'))}</p>`); para = []; }
       if (list) { out.push(`<${list.tag}>${list.items.map(x => `<li>${inline(x)}</li>`).join('')}</${list.tag}>`); list = null; }
@@ -221,7 +224,16 @@
         const code = [];
         while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
         out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
-      } else if (!l.trim()) flush();
+      } else if (comment || /^\s*<!--/.test(l)) { flush(); comment = !l.includes('-->'); }
+      else if ((m = l.trim().match(/^<details(\s+open)?\s*>\s*(?:<summary>(.*)<\/summary>)?$/i))) {
+        flush();
+        const k = `${key}:${n++}`, open = S.more[k] ?? !!m[1];
+        out.push(`<details class="more" data-key="${esc(k)}"${open ? ' open' : ''}>`);
+        if (m[2] != null) out.push(`<summary>${inline(m[2].replace(/<[^>]*>/g, ''))}</summary>`);
+        depth++;
+      } else if ((m = l.trim().match(/^<summary>(.*)<\/summary>$/i))) { flush(); out.push(`<summary>${inline(m[1].replace(/<[^>]*>/g, ''))}</summary>`); }
+      else if (depth && /^<\/details>$/i.test(l.trim())) { flush(); out.push('</details>'); depth--; }
+      else if (!l.trim()) flush();
       else if ((m = l.match(/^#{1,6}\s+(.*)/))) { flush(); out.push(`<p class="h">${inline(m[1])}</p>`); }
       else if ((m = l.match(/^\s*([-*+]|\d+[.)])\s+(.*)/))) {
         const tag = /\d/.test(m[1]) ? 'ol' : 'ul';
@@ -232,6 +244,7 @@
       else { if (list) flush(); para.push(l); }
     }
     flush();
+    while (depth--) out.push('</details>');
     return out.join('');
   }
 
@@ -240,7 +253,7 @@
   // short, and as the reader left it.
   function desc(text, label) {
     const open = S.open[S.view] ?? (!phone.matches || text.length < 280);
-    return `<details class="desc" data-view="${S.view}"${open ? ' open' : ''}><summary>${label}</summary><div class="md">${md(text)}</div></details>`;
+    return `<details class="desc" data-view="${S.view}"${open ? ' open' : ''}><summary>${label}</summary><div class="md">${md(text, `d${S.view}`)}</div></details>`;
   }
 
   function noteHTML(n, t) {
@@ -252,7 +265,7 @@
     const fold = !S.expanded[n.id] && (n.text.length > 700 || n.text.split('\n').length > 14); // long notes fold
     return `<div class="note item${n.draft ? ' draft' : ''}" data-kind="note" data-id="${esc(n.id)}">` +
       `<div class="by">${who}${n.draft ? ' <span class="badge draft">draft</span>' : ''}${isNew(t, n) ? ' <span class="badge new">new</span>' : ''}<span>${esc(when(n.created))}</span>` +
-      `<span class="acts">${acts}</span></div><div class="text md${fold ? ' fold' : ''}">${md(n.text)}</div>` +
+      `<span class="acts">${acts}</span></div><div class="text md${fold ? ' fold' : ''}">${md(n.text, `n${n.id}`)}</div>` +
       (fold ? '<button class="more" data-act="more">Show more</button>' : '') + '</div>';
   }
 
@@ -1098,7 +1111,10 @@
     go(+a.dataset.view);
   });
 
-  main.addEventListener('toggle', e => { if (e.target.matches('details.desc')) S.open[e.target.dataset.view] = e.target.open; }, true);
+  main.addEventListener('toggle', e => {
+    if (e.target.matches('details.desc')) S.open[e.target.dataset.view] = e.target.open;
+    else if (e.target.matches('details.more')) S.more[e.target.dataset.key] = e.target.open;
+  }, true);
   let scrollT = 0;
   main.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(syncCur, 150); }, { passive: true });
   help.addEventListener('click', () => { help.hidden = true; });

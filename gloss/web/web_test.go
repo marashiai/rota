@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -190,5 +191,40 @@ func TestThePageShowsTheAppsChat(t *testing.T) {
 	}
 	if js, _ := assets.ReadFile("app.js"); !strings.Contains(string(js), "type: 'rota-context'") || !strings.Contains(string(js), "e.origin !== location.origin") {
 		t.Fatal("the page tells the chat what the reviewer looks at, and hears only its own")
+	}
+}
+
+// A description draws GitHub's own HTML as GitHub does: a <details> section opens and closes under
+// its <summary>, as the reader left it when the page is drawn again, and a comment is not shown;
+// in a code block, it is code.
+func TestADescriptionDrawsGitHubsDetails(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node draws the page's Markdown here")
+	}
+	js, _ := assets.ReadFile("app.js")
+	harness := `const src = require('fs').readFileSync(0, 'utf8');
+const esc = src.match(/^\s*(const esc = .*)$/m)[1];
+const body = src.slice(src.indexOf('  function inline(s)'), src.indexOf('  // ---- drawing'));
+const S = { more: {} };
+const md = new Function('S', esc + '\n' + body + '\nreturn md;')(S);
+const text = "Fixes #28\n\n<!-- hidden\nstill hidden -->\n<details>\n<summary>For <b>agents</b> & reviewers</summary>\n\n**Why**\n\n<details open><summary>Inner</summary>\n- a\n</details>\n</details>\n\n` + "```" + `\n<details>\n` + "```" + `";
+console.log(md(text, 'd0'));
+S.more['d0:0'] = true;
+console.log(md(text, 'd0'));`
+	cmd := exec.Command(node, "-e", harness)
+	cmd.Stdin = strings.NewReader(string(js))
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	first, again, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	want := `<p>Fixes #28</p><details class="more" data-key="d0:0"><summary>For agents &amp; reviewers</summary><p><b>Why</b></p>` +
+		`<details class="more" data-key="d0:1" open><summary>Inner</summary><ul><li>a</li></ul></details></details><pre><code>&lt;details&gt;</code></pre>`
+	if first != want {
+		t.Fatalf("drawn:\n%s\nnot:\n%s", first, want)
+	}
+	if !strings.Contains(again, `data-key="d0:0" open>`) {
+		t.Fatalf("a section the reader opened stays open: %s", again)
 	}
 }

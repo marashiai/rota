@@ -95,6 +95,8 @@ body.picking:not(.menu) #scrim { background: transparent; }
 .desc { margin: .5rem 0 0; max-width: 50rem; }
 .desc summary { color: var(--muted); font-size: 12px; cursor: pointer; padding: .2rem 0; }
 .desc .prose { margin-top: .25rem; }
+.md details.more { margin: .5rem 0; }
+.md details.more > summary { color: inherit; font-size: inherit; padding: .2rem 0; cursor: pointer; }
 .item { scroll-margin: 4rem 0; }
 .cur { outline: 2px solid var(--curline); outline-offset: -2px; }
 .row.cur { background: var(--cur) !important; outline: none; box-shadow: inset 3px 0 var(--curline); }
