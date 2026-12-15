@@ -419,7 +419,8 @@ rota's latest release. When that is newer than the version it runs, it downloads
 checks it against the release's `SHA256SUMS`. It then copies the app out of the image, checks that the new app
 runs and is that release, and swaps it in for the installed `rota.app`; the organizer takes it from there as
 below. A failure leaves the app as it was, is said once in rota.log, and is tried again an hour later. Set
-`auto_update: false` in rota.conf to update only by hand. A rota built from source, or one on an Intel Mac, never
+`auto_update: false` in rota.conf to update only by hand, or with Check for updates in the menu bar, which
+installs a newer release at once, whatever the setting. A rota built from source, or one on an Intel Mac, never
 updates itself, since the releases hold only the app for Apple Silicon Macs. The organizer sends GitHub nothing
 but rota's version.
 
@@ -690,7 +691,11 @@ paused. Its submenu says why it waits, its share of the budget and its last run,
 run, Leave a note…, its model and effort, Paused, Enabled and its work folder. Then the inbox, the team
 and today's report; Pause or Resume team, Run next shift now, and Stop current shift while one runs, or
 Start organizer while it is off; and under More, Stop organizer, the team folder, the terminal command,
-Claude's usage and the hosts.
+Claude's usage and the hosts. Last, which rota this is ("rota v0.1.43"), Check for updates, and Quit rota.
+Check for updates looks for rota's latest release and, when it is newer, installs it as the organizer
+does once a day (see [Install as an app](#install-as-an-app-macos)); the version line says how it goes, a
+failure is also a notification, and the menu and the organizer then restart with the new rota. A rota
+built from source has no Check for updates.
 The tray acts as the CLI does: it asks the organizer at its socket whether it runs, for Run now, to stop
 the shift and to stop (`rota kick`, `cancel`, `stop`), and pauses and resumes through the team folder
 (`rota pause`, `unpause`). Quitting the tray stops an organizer it started, once the organizer that answers

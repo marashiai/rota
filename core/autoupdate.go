@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -149,11 +151,57 @@ func download(ctx context.Context, tag, name, file string) (string, error) {
 	return hex.EncodeToString(sum.Sum(nil)), err
 }
 
+// Updatable is the rota.app this rota can update in its place; "" and why not when it cannot:
+// one built from source, or on a Mac that is not the releases' kind.
+func Updatable() (bundle, whyNot string) {
+	exe, err := os.Executable()
+	switch {
+	case !semver.MatchString(Version):
+		return "", "built from source: update it as you built it"
+	case !updatesHere:
+		return "", "the releases hold only the app for Apple Silicon Macs: update it from source"
+	case err != nil:
+		return "", err.Error()
+	}
+	if bundle = appBundle(exe); bundle == "" {
+		return "", "not run from rota.app: update it as you installed it"
+	}
+	return bundle, ""
+}
+
+// LatestRelease is the version of rota's latest release, such as v0.1.43.
+func LatestRelease(ctx context.Context) (string, error) { return latestRelease(ctx) }
+
+// Newer says whether release a is newer than release b.
+func Newer(a, b string) bool { return newer(a, b) }
+
+// InstallRelease puts release tag's rota.app in the place of this rota's, as the organizer does
+// once a day; the organizer and the menu bar then restart with it.
+func InstallRelease(ctx context.Context, tag string) error {
+	bundle, whyNot := Updatable()
+	if bundle == "" {
+		return fmt.Errorf("this rota cannot update itself: %s", whyNot)
+	}
+	return updateTo(ctx, tag, bundle)
+}
+
+// updateLock is held while an update is installed, by the organizer or the menu bar.
+var updateLock = filepath.Join(filepath.Dir(organizerLock), "update.lock")
+
 // updateTo puts release tag's rota.app in bundle's place, the rota.app installed: it downloads
 // the release's disk image to a folder beside bundle, checks it against the release's checksum,
 // copies the app out of it, checks that it runs and is tag, and then swaps the two. Whatever
-// fails leaves bundle as it was.
+// fails leaves bundle as it was. One update at a time: another under way is an error.
 func updateTo(ctx context.Context, tag, bundle string) error {
+	os.MkdirAll(filepath.Dir(updateLock), 0o755)
+	lock, err := os.OpenFile(updateLock, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return err
+	}
+	defer lock.Close() // lets the lock go
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return errors.New("another update of rota is being installed")
+	}
 	stage := filepath.Join(filepath.Dir(bundle), ".rota-update")
 	os.RemoveAll(stage) // what an update that was cut short left
 	if err := os.MkdirAll(stage, 0o755); err != nil {
@@ -208,12 +256,8 @@ func updateTo(ctx context.Context, tag, bundle string) error {
 // and installs one it finds in the app's place, while the team's auto_update setting lets it.
 // A failure is logged once until it changes, and tried again after updateRetry.
 func (o *organizer) autoUpdate(ctx context.Context, root, conf string) {
-	exe, err := os.Executable()
-	bundle := ""
-	if err == nil {
-		bundle = appBundle(exe)
-	}
-	if !updatesHere || bundle == "" || !semver.MatchString(Version) {
+	bundle, _ := Updatable()
+	if bundle == "" {
 		return // built from source, or not the releases' kind of Mac: nothing to update from
 	}
 	warned := ""

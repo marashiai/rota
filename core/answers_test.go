@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,8 @@ func TestMain(m *testing.M) {
 	reviewLoader = func() (func(context.Context, review.Ref) (*review.Review, error), error) {
 		return nil, errors.New("no GitHub in tests")
 	}
-	activeLogin = func() (string, error) { return "", nil } // no owner: everything is the team's, unless a test names one
+	activeLogin = func() (string, error) { return "", nil }                                // no owner: everything is the team's, unless a test names one
+	updateLock = os.TempDir() + "/rota-test-update-" + strconv.Itoa(os.Getpid()) + ".lock" // not the machine's
 	os.Exit(m.Run())
 }
 

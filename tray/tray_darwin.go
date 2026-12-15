@@ -40,15 +40,20 @@ type tray struct {
 	web        *exec.Cmd        // an rota web the tray started: stopped when it quits
 	names      string           // the agents the menu was built for, in its order, each with whether it is on
 	agents     map[string]*agentMenu
-	status     *systray.MenuItem    // what the team does now
-	budget     *systray.MenuItem    // how much of its budget is used
-	start      *systray.MenuItem    // while the organizer is off
-	pause      *systray.MenuItem    // while it runs, as Run next shift now does
-	kick       *systray.MenuItem    //
-	cancel     *systray.MenuItem    // only while a shift runs
-	stop       *systray.MenuItem    // under More, while the organizer runs
-	claude     *systray.MenuItem    // under More: Claude's usage
-	hosts      *systray.MenuItem    // under More: the hosts
+	status     *systray.MenuItem // what the team does now
+	budget     *systray.MenuItem // how much of its budget is used
+	start      *systray.MenuItem // while the organizer is off
+	pause      *systray.MenuItem // while it runs, as Run next shift now does
+	kick       *systray.MenuItem //
+	cancel     *systray.MenuItem // only while a shift runs
+	stop       *systray.MenuItem // under More, while the organizer runs
+	claude     *systray.MenuItem // under More: Claude's usage
+	hosts      *systray.MenuItem // under More: the hosts
+	version    *systray.MenuItem // which rota this is, and how its last check for updates went
+	updates    *systray.MenuItem // Check for updates, while this rota can update itself
+	updating   bool              // a check for updates, or the install of one, is under way
+	updateSaid string            // how the last check went, at updateAt
+	updateAt   time.Time
 	questions  []core.Question      // open, as last read
 	qids       string               // the questions the menu was built for
 	notified   map[string]bool      // questions with a notification up
@@ -259,6 +264,10 @@ func (tr *tray) build() {
 	tr.claude.Disable()
 	tr.hosts.Disable()
 	systray.AddSeparator()
+	tr.version = systray.AddMenuItem("rota "+core.Version, "")
+	tr.version.Disable()
+	tr.updates = systray.AddMenuItem("Check for updates", "installs rota's latest release if it is newer; the menu and the organizer restart with it, a running shift resumes in it")
+	tr.handle(tr.updates, tr.checkForUpdates)
 	tr.handle(systray.AddMenuItem("Quit rota", "also stops an organizer the menu started"), tr.quit)
 }
 
@@ -327,6 +336,7 @@ func (tr *tray) refresh() {
 	show(tr.stop, map[bool]string{true: "Stop organizer"}[live != nil])
 	show(tr.kick, map[bool]string{true: "Run next shift now"}[live != nil])
 	show(tr.cancel, map[bool]string{true: "Stop current shift"}[live != nil && live.Running != nil])
+	tr.showUpdates(now)
 	tr.claude.SetTitle("Claude: not read while the organizer is off")
 	tr.hosts.SetTitle("Hosts: none")
 	why := map[string]string{}
@@ -386,6 +396,71 @@ func (tr *tray) refresh() {
 		show(m.share, share(as, live))
 		show(m.last, lastRun(as, now))
 	}
+}
+
+// updateSaidFor is how long the menu says how its last check for updates went.
+const updateSaidFor = 10 * time.Minute
+
+// showUpdates says which rota this is and how the last check for updates went, and offers to
+// check while this rota can update itself and no check is under way.
+func (tr *tray) showUpdates(now time.Time) {
+	title := "rota " + core.Version
+	if tr.updateSaid != "" && (tr.updating || now.Sub(tr.updateAt) < updateSaidFor) {
+		title += ": " + core.FirstLine(tr.updateSaid, 70)
+	}
+	tr.version.SetTitle(title)
+	if _, whyNot := core.Updatable(); whyNot != "" {
+		tr.updates.Hide()
+		return
+	}
+	tr.updates.Show()
+	if tr.updating {
+		tr.updates.Disable()
+	} else {
+		tr.updates.Enable()
+	}
+}
+
+// checkForUpdates looks for a newer release of rota and installs it, in the background, as the
+// organizer does once a day: the version line says how it goes, and once the new rota is in place
+// the menu and the organizer restart with it.
+func (tr *tray) checkForUpdates() {
+	if tr.updating {
+		return
+	}
+	tr.updating, tr.updateSaid, tr.updateAt = true, "checking for updates…", time.Now()
+	go func() {
+		ctx, cancel := context.WithTimeout(tr.ctx, 15*time.Minute)
+		defer cancel()
+		said := func(s string) {
+			tr.mu.Lock()
+			tr.updateSaid, tr.updateAt = s, time.Now()
+			tr.refresh()
+			tr.mu.Unlock()
+		}
+		tag, err := core.LatestRelease(ctx)
+		switch {
+		case err != nil:
+			err = fmt.Errorf("could not look for updates: %w", err)
+		case !core.Newer(tag, core.Version):
+			said("up to date")
+		default:
+			said("installing " + tag + "…")
+			if err = core.InstallRelease(ctx, tag); err != nil {
+				err = fmt.Errorf("could not install %s: %w", tag, err)
+			} else {
+				said(tag + " is installed: restarting with it")
+			}
+		}
+		if err != nil {
+			said(err.Error())
+			notify("rota-update", "Updating rota", upperFirst(err.Error()), false)
+		}
+		tr.mu.Lock()
+		tr.updating = false
+		tr.refresh()
+		tr.mu.Unlock()
+	}()
 }
 
 // show titles item and shows it, or hides it when there is no title.
