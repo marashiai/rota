@@ -999,7 +999,7 @@
       e.preventDefault();
       return;
     }
-    if (e.target.closest && e.target.closest('textarea, input')) return;
+    if (e.target.closest && e.target.closest('textarea, input, select') || e.target.isContentEditable) return; // typing, Backspace too
     if (S.picking) { // before a focused button takes Enter: the picker was opened with its button
       const n = commits().length;
       if (e.key === 'j' || e.key === 'ArrowDown') { S.pickCur = Math.min(n, S.pickCur + 1); markPick(); }
@@ -1032,10 +1032,10 @@
       '.': () => jump(isFile, 1, 'file'), ',': () => jump(isFile, -1, 'file'),
       J: () => go(S.view + 1), K: () => go(S.view - 1), o: () => go(0),
       v: () => showPick(true), f: toggleSide,
-      c: compose, C: composeWhole, r: reply, e: edit, x: del, z: fold, Z: readAll,
+      c: compose, C: composeWhole, r: reply, e: edit, Backspace: del, z: fold, Z: readAll, // the browser never goes back with it
       Enter: () => { const d = cur() && cur().dataset; if (d && (d.kind === 'fold' || d.kind === 'folds')) fold(); },
       d: () => { if (prev === 'd') del(); else S.key = 'd'; },
-      S: send, A: approve, R: () => refresh(false), '?': () => { help.hidden = false; },
+      S: send, A: approve, R: () => refresh(false), '?': showHelp,
     };
     if (keys[k]) { e.preventDefault(); keys[k](); }
   });
@@ -1132,8 +1132,13 @@
   }, true);
   let scrollT = 0;
   main.addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(syncCur, 150); }, { passive: true });
+  // showHelp shows the keys; reading aloud's, p and x, only where the app gloss is part of reads aloud
+  function showHelp() {
+    for (const r of help.querySelectorAll('tr.voice')) r.hidden = !window.rotaVoice;
+    help.hidden = false;
+  }
   help.addEventListener('click', () => { help.hidden = true; });
-  $('#helpbtn').addEventListener('click', () => { help.hidden = false; });
+  $('#helpbtn').addEventListener('click', showHelp);
   sendBtn.addEventListener('click', send);
   window.addEventListener('hashchange', () => { const v = parseInt(location.hash.slice(1), 10); if (!isNaN(v) && v !== S.view) go(v); });
   setInterval(() => { if (!document.hidden) refresh(true); }, 30000);

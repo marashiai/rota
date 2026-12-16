@@ -28,7 +28,15 @@
   }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-  const canSpeak = 'speechSynthesis' in window;
+  // synth is the browser's voice the page reads with, W's: the top page's when this page is a frame
+  // in another of rota's pages, as the review page's chat is. Safari tells only the page in a tab
+  // that last opened its own speechSynthesis when a part starts and ends, and speaks a reading's next
+  // part only once told the part before ended: the review page, whose chat opened its own after it,
+  // read the first part of a reading and no more, its Pause and Stop showing for good. The tab's one
+  // is told of them all.
+  const W = (() => { try { if (window.top !== window && 'speechSynthesis' in window.top) return window.top; } catch (e) { /* another site's page */ } return window; })();
+  const canSpeak = 'speechSynthesis' in W;
+  const synth = canSpeak ? W.speechSynthesis : null;
   const MOST = 20000; // the most one reading reads: a whole page selected is not read to the end
   const V = {known: false, key: false, say: false, listen: false, sayWhy: '', listenWhy: '', max: 5000, voice: '', speed: 1};
   // DEV is what this device keeps for itself: the browser's voice it reads with (its voiceURI; ''
@@ -48,17 +56,17 @@
   function browserVoices() {
     return voicesNow().map(v => ({uri: v.voiceURI, name: v.name, lang: v.lang, isDefault: v.default}));
   }
-  function canSpeakNow() { return 'speechSynthesis' in window; }
+  function canSpeakNow() { return canSpeak; }
   // voicesNow are this device's voices, as it last listed them: an iPhone or iPad may list none
   // for a moment, and its voice chosen would then not be found.
   let voicesSeen = [];
   function voicesNow() {
     if (!canSpeakNow()) return [];
-    const v = speechSynthesis.getVoices();
+    const v = synth.getVoices();
     if (v.length) voicesSeen = v;
     return voicesSeen;
   }
-  if (canSpeakNow()) try { speechSynthesis.addEventListener('voiceschanged', () => { voicesNow(); changed(); }); } catch (e) { /* an older browser: the list as it is */ }
+  if (canSpeakNow()) try { synth.addEventListener('voiceschanged', () => { voicesNow(); changed(); }); } catch (e) { /* an older browser: the list as it is */ }
   // voiceList is the ElevenLabs voices to choose from, as rota lists them, asked once.
   let voicesAsked = null;
   function voiceList(again) {
@@ -125,8 +133,8 @@
   player.append(pauser, stopper);
   function showPaused(paused) { pauser.innerHTML = paused ? ICON.play + '<span>Play</span>' : ICON.pause + '<span>Pause</span>'; keyed(pauser, paused ? 'Play' : 'Pause', 'p'); }
   // The keys press these buttons: p Read aloud, or Pause or Play while it reads, and x Stop. A page
-  // whose own shortcut is one of them keeps it, and says so in its body's data-ownkeys: the review
-  // page's x deletes a draft. keyed names a button's key in its tooltip, where the key is its.
+  // whose own shortcut is one of them keeps it, and says so in its body's data-ownkeys. keyed names
+  // a button's key in its tooltip, where the key is its.
   const owned = k => !!document.body && (document.body.dataset.ownkeys || '').split(' ').includes(k);
   function keyed(b, label, k) {
     b.title = owned(k) ? label : label + ' (' + k + ')';
@@ -237,7 +245,7 @@
     const run = reading;
     if (!run) return;
     run.paused = !run.paused;
-    if (run.kind === 'browser') { if (run.paused) speechSynthesis.pause(); else speechSynthesis.resume(); }
+    if (run.kind === 'browser') { if (run.paused) synth.pause(); else synth.resume(); }
     else if (run.ctx) { if (run.paused) run.ctx.suspend().catch(() => {}); else run.ctx.resume().catch(() => {}); }
     if (!run.paused && run.wake) run.wake();
     showPaused(run.paused);
@@ -250,7 +258,7 @@
     const run = reading;
     if (!run) return;
     if (run.paused) { // what was paused plays no more, and whatever reads next is not paused
-      if (run.kind === 'browser') speechSynthesis.resume(); else if (run.ctx) run.ctx.resume().catch(() => {});
+      if (run.kind === 'browser') synth.resume(); else if (run.ctx) run.ctx.resume().catch(() => {});
     }
     run.stopped = true;
     if (run.wake) run.wake();
@@ -380,7 +388,7 @@
     let left = 0, started = false;
     const ended = () => { if (--left <= 0 && reading === run && !run.stopped) done(run); };
     run.parts = parts(text, [200]).map(p => { // a browser stops a long utterance midway
-      const u = new SpeechSynthesisUtterance(p);
+      const u = new W.SpeechSynthesisUtterance(p);
       if (mine) { u.voice = mine; u.lang = mine.lang; }
       u.rate = speed();
       u.volume = DEV.volume;
@@ -390,13 +398,13 @@
       return u;
     });
     left = run.parts.length;
-    run.cancel = () => speechSynthesis.cancel();
-    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
-    for (const u of run.parts) speechSynthesis.speak(u);
+    run.cancel = () => synth.cancel();
+    if (synth.speaking || synth.pending) synth.cancel();
+    for (const u of run.parts) synth.speak(u);
     const from = Date.now();
     const watch = setInterval(() => {
       if (reading !== run || run.stopped) { clearInterval(watch); return; }
-      if (run.paused || speechSynthesis.speaking || speechSynthesis.pending) return;
+      if (run.paused || synth.speaking || synth.pending) return;
       if (started) { clearInterval(watch); done(run); return; } // read to the end, unsaid
       if (Date.now() - from < 3000) return;
       clearInterval(watch); // a phone may drop it without a word: Stop reading does not stay
@@ -405,6 +413,7 @@
     }, 500);
   }
   stopper.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); stop(); });
+  if (W !== window) addEventListener('pagehide', () => stop()); // a frame's reading, in its top page's voice, goes with the frame
   pauser.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); pause(); });
 
   // ---- read what is selected ----

@@ -69,7 +69,8 @@ gloss web owner/name#12           # in a browser, served on this machine only
 | `c` | a note on the line, hunk, file or commit under the cursor |
 | `C` | a note on the whole change |
 | `r` | reply to the note under the cursor |
-| `e`, `x` or `dd` | edit, delete your draft |
+| `e` | edit your draft |
+| `x` (`Backspace` in a browser) or `dd` | delete your draft |
 | `S` | send your drafts as one review |
 | `A` | approve, with your drafts: the Send button does it when you have none |
 | `?` | all keys |

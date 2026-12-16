@@ -61,7 +61,7 @@ func TestRoutes(t *testing.T) {
 func TestBackIsTheBrowsers(t *testing.T) {
 	w := httptest.NewRecorder()
 	New(review.NewClient("x"), Options{}).ServeHTTP(w, httptest.NewRequest("GET", "/o/r/12/", nil))
-	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `<body data-pr="o/r#12" data-ownkeys="x">`) || strings.Contains(body, `id="back"`) || strings.Contains(body, "data-back") {
+	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `<body data-pr="o/r#12">`) || strings.Contains(body, `id="back"`) || strings.Contains(body, "data-back") {
 		t.Errorf("%d %s", w.Code, body[:min(400, len(body))])
 	}
 	if js, err := assets.ReadFile("app.js"); err != nil || strings.Contains(string(js), "dataset.back") || strings.Contains(string(js), "backing") {
@@ -195,16 +195,40 @@ func TestThePageShowsTheAppsChat(t *testing.T) {
 }
 
 // The page tells the app gloss is part of which note the cursor is on, which it reads aloud with p,
-// and keeps its x, which deletes a draft, for itself.
+// and leaves it x, which stops the reading there as everywhere: Backspace deletes a draft, after
+// asking, and never while the reviewer types, nor does the browser go back with it. The keys say so,
+// reading aloud's only where the app reads aloud.
 func TestThePageTellsTheAppTheNoteHere(t *testing.T) {
 	w := httptest.NewRecorder()
 	New(review.NewClient("x"), Options{}).ServeHTTP(w, httptest.NewRequest("GET", "/o/r/12/", nil))
-	if !strings.Contains(w.Body.String(), `<body data-pr="o/r#12" data-ownkeys="x">`) {
-		t.Fatalf("the page keeps its x:\n%s", w.Body.String())
+	body := w.Body.String()
+	if strings.Contains(body, "data-ownkeys") || !strings.Contains(body, `<body data-pr="o/r#12">`) {
+		t.Fatalf("the page keeps no key of the app's:\n%s", body)
+	}
+	for _, want := range []string{
+		`<tr><td><kbd>Backspace</kbd> or <kbd>dd</kbd></td><td>delete your draft</td></tr>`,
+		`<tr class="voice" hidden><td><kbd>p</kbd></td><td>read aloud the note here or the words selected; while it reads, pause or play on</td></tr>`,
+		`<tr class="voice" hidden><td><kbd>x</kbd></td><td>stop reading aloud</td></tr>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the keys lack %s", want)
+		}
 	}
 	js, _ := assets.ReadFile("app.js")
-	if !strings.Contains(string(js), "if (window.rotaVoice) rotaVoice.note(saidHere(el));") || !strings.Contains(string(js), "x: del") {
-		t.Fatal("the cursor's note goes to the app's voice, and x still deletes a draft")
+	for _, want := range []string{
+		"if (window.rotaVoice) rotaVoice.note(saidHere(el));",
+		"e: edit, Backspace: del, z: fold",
+		"if (e.target.closest && e.target.closest('textarea, input, select') || e.target.isContentEditable) return;",
+		"if (keys[k]) { e.preventDefault(); keys[k](); }",
+		"if (!(await ask('Delete this draft?'))) return;",
+		"for (const r of help.querySelectorAll('tr.voice')) r.hidden = !window.rotaVoice;",
+	} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("app.js lacks %q", want)
+		}
+	}
+	if strings.Contains(string(js), "x: del") {
+		t.Error("x still deletes a draft")
 	}
 }
 

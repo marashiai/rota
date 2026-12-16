@@ -147,7 +147,7 @@ func TestThePagesSpeakAndListenThroughRota(t *testing.T) {
 
 // p and x press the reading's own buttons, which name them: p Read aloud, which shows for a note
 // selected as for words, then Pause or Play while it reads, and x Stop; not while the human types,
-// nor a key the page keeps for itself, as the review page keeps x, which deletes a draft there.
+// nor a key a page keeps for itself.
 func TestTheKeysPressTheReadingsButtons(t *testing.T) {
 	_, srv := team(t)
 	js := get(t, srv, "/voice.js")
@@ -168,6 +168,32 @@ func TestTheKeysPressTheReadingsButtons(t *testing.T) {
 	}
 	if js := get(t, srv, "/app.js"); !strings.Contains(js, "['p', 'Read aloud the words selected; while it reads, pause or play on'], ['x', 'Stop reading aloud']") {
 		t.Error("the shortcuts page names p and x")
+	}
+}
+
+// A page framed in another of rota's pages, as the review page's chat is, reads with the top page's
+// speechSynthesis and never opens its own: Safari tells only the one a tab opened last when a part
+// starts and ends, and the review page, whose chat opened its own after it, read the first part of a
+// reading and no more. A frame's reading goes with the frame.
+func TestATabReadsWithOneVoice(t *testing.T) {
+	_, srv := team(t)
+	js := get(t, srv, "/voice.js")
+	for _, want := range []string{
+		"const W = (() => { try { if (window.top !== window && 'speechSynthesis' in window.top) return window.top; } catch (e) { /* another site's page */ } return window; })();",
+		"const canSpeak = 'speechSynthesis' in W;",
+		"const synth = canSpeak ? W.speechSynthesis : null;",
+		"const u = new W.SpeechSynthesisUtterance(p);",
+		"for (const u of run.parts) synth.speak(u);",
+		"run.cancel = () => synth.cancel();",
+		"if (W !== window) addEventListener('pagehide', () => stop());",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("voice.js lacks %q", want)
+		}
+	}
+	// only W's: 'speechSynthesis' in W does not open it
+	if m := regexp.MustCompile(`[^.\w']speechSynthesis\s*\.|new SpeechSynthesisUtterance\b`).FindString(js); m != "" {
+		t.Errorf("voice.js opens its own page's speech: %q", m)
 	}
 }
 
