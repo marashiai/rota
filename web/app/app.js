@@ -1366,7 +1366,7 @@ async function pushDo(act) {
   render();
 }
 
-const KEYS = [['j / k', 'Next / previous message or issue'], ['e', 'Archive'], ['s', 'Star'], ['b', 'Snooze'], ['r', 'Reply or answer'], ['c', 'New message'], ['/', 'Search'], ['Esc', 'Back'], ['⌘ S', 'Save changes'], ['← → ↑ ↓', 'Move the divider or the chat’s edge the keyboard is on'], ['?', 'These shortcuts']];
+const KEYS = [['j / k', 'Next / previous message or issue'], ['e', 'Archive'], ['s', 'Star'], ['b', 'Snooze'], ['r', 'Reply or answer'], ['c', 'New message'], ['/', 'Search'], ['p', 'Read aloud the words selected; while it reads, pause or play on'], ['x', 'Stop reading aloud'], ['Esc', 'Back'], ['⌘ S', 'Save changes'], ['← → ↑ ↓', 'Move the divider or the chat’s edge the keyboard is on'], ['?', 'These shortcuts']];
 function keysPage() { return `<div class="ltitle">Keyboard shortcuts</div><div class="keys">${KEYS.map(([k, l]) => `<span class="kbd">${k}</span><span>${l}</span>`).join('')}</div>`; }
 
 // ---------- search ----------

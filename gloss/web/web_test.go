@@ -61,7 +61,7 @@ func TestRoutes(t *testing.T) {
 func TestBackIsTheBrowsers(t *testing.T) {
 	w := httptest.NewRecorder()
 	New(review.NewClient("x"), Options{}).ServeHTTP(w, httptest.NewRequest("GET", "/o/r/12/", nil))
-	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `<body data-pr="o/r#12">`) || strings.Contains(body, `id="back"`) || strings.Contains(body, "data-back") {
+	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `<body data-pr="o/r#12" data-ownkeys="x">`) || strings.Contains(body, `id="back"`) || strings.Contains(body, "data-back") {
 		t.Errorf("%d %s", w.Code, body[:min(400, len(body))])
 	}
 	if js, err := assets.ReadFile("app.js"); err != nil || strings.Contains(string(js), "dataset.back") || strings.Contains(string(js), "backing") {
@@ -191,6 +191,20 @@ func TestThePageShowsTheAppsChat(t *testing.T) {
 	}
 	if js, _ := assets.ReadFile("app.js"); !strings.Contains(string(js), "type: 'rota-context'") || !strings.Contains(string(js), "e.origin !== location.origin") {
 		t.Fatal("the page tells the chat what the reviewer looks at, and hears only its own")
+	}
+}
+
+// The page tells the app gloss is part of which note the cursor is on, which it reads aloud with p,
+// and keeps its x, which deletes a draft, for itself.
+func TestThePageTellsTheAppTheNoteHere(t *testing.T) {
+	w := httptest.NewRecorder()
+	New(review.NewClient("x"), Options{}).ServeHTTP(w, httptest.NewRequest("GET", "/o/r/12/", nil))
+	if !strings.Contains(w.Body.String(), `<body data-pr="o/r#12" data-ownkeys="x">`) {
+		t.Fatalf("the page keeps its x:\n%s", w.Body.String())
+	}
+	js, _ := assets.ReadFile("app.js")
+	if !strings.Contains(string(js), "if (window.rotaVoice) rotaVoice.note(saidHere(el));") || !strings.Contains(string(js), "x: del") {
+		t.Fatal("the cursor's note goes to the app's voice, and x still deletes a draft")
 	}
 }
 

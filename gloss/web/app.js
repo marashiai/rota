@@ -294,6 +294,18 @@
     return '';
   }
 
+  // saidHere is the text of the note the cursor is on, for rota to read aloud: as the page shows
+  // it, or drawn from its Markdown when its thread is folded, a line for each block; '' off a note
+  function saidHere(el) {
+    const d = el.dataset, n = d.kind === 'fold' && noteById(d.id);
+    if (d.kind === 'note') return $('.text', el).innerText;
+    if (!n) return '';
+    const box = document.createElement('div');
+    box.innerHTML = md(n.text, `n${n.id}`);
+    for (const b of box.querySelectorAll('p, li, pre, summary')) b.append('\n');
+    return box.textContent;
+  }
+
   // the view: the whole change or a commit, laid out the same way: its title and description, the
   // notes on it, then its diff with the notes in place
   function renderView() {
@@ -560,6 +572,7 @@
     const el = S.items[i];
     el.classList.add('cur');
     if (how !== 'none') reveal(el, main, how);
+    if (window.rotaVoice) rotaVoice.note(saidHere(el)); // rota reads the note here aloud (p)
     updateTools();
     markFile();
   }

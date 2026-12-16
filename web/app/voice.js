@@ -123,7 +123,15 @@
   const pauser = make('vpause', ICON.pause + '<span>Pause</span>');
   const stopper = make('vstop', ICON.stop + '<span>Stop</span>');
   player.append(pauser, stopper);
-  function showPaused(paused) { pauser.innerHTML = paused ? ICON.play + '<span>Play</span>' : ICON.pause + '<span>Pause</span>'; }
+  function showPaused(paused) { pauser.innerHTML = paused ? ICON.play + '<span>Play</span>' : ICON.pause + '<span>Pause</span>'; keyed(pauser, paused ? 'Play' : 'Pause', 'p'); }
+  // The keys press these buttons: p Read aloud, or Pause or Play while it reads, and x Stop. A page
+  // whose own shortcut is one of them keeps it, and says so in its body's data-ownkeys: the review
+  // page's x deletes a draft. keyed names a button's key in its tooltip, where the key is its.
+  const owned = k => !!document.body && (document.body.dataset.ownkeys || '').split(' ').includes(k);
+  function keyed(b, label, k) {
+    b.title = owned(k) ? label : label + ' (' + k + ')';
+    if (owned(k)) b.removeAttribute('aria-keyshortcuts'); else b.setAttribute('aria-keyshortcuts', k);
+  }
   const noteEl = document.createElement('div');
   noteEl.className = 'vnote'; noteEl.setAttribute('role', 'status');
   let noteT = 0;
@@ -140,6 +148,7 @@
   function mount() {
     document.head.appendChild(style);
     for (const x of [mic, pill, player, noteEl]) document.body.appendChild(x);
+    keyed(pill, 'Read aloud', 'p'); keyed(pauser, 'Pause', 'p'); keyed(stopper, 'Stop', 'x');
   }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 
@@ -409,22 +418,36 @@
     const text = s.toString();
     return text.trim() ? {text} : null;
   }
-  // placePill shows Read aloud while words are selected, always in one place, where Stop reading
-  // shows while it reads: by the selection, it would cover the menu an iPhone or iPad shows there,
-  // above or below the words as room allows.
+  // the note selected, which reads when no words are: its text, as the page says with
+  // rotaVoice.note (the review page's note the cursor is on), or '' for none
+  let noteSaid = '';
+  const noteText = () => noteSaid.trim();
+  // placePill shows Read aloud while words or a note are selected, always in one place, where Stop
+  // reading shows while it reads: by the selection, it would cover the menu an iPhone or iPad shows
+  // there, above or below the words as room allows.
   let shown = '', selT = 0;
   function placePill() {
-    const sel = selection();
-    if (!sel) { pill.classList.remove('show'); shown = ''; return; }
-    shown = sel.text;
+    const text = (selection() || {}).text || noteText();
+    if (!text) { pill.classList.remove('show'); shown = ''; return; }
+    shown = text;
     pill.classList.toggle('show', !reading);
   }
   document.addEventListener('selectionchange', () => { clearTimeout(selT); selT = setTimeout(placePill, 180); });
   pill.addEventListener('click', e => {
     e.preventDefault(); e.stopPropagation();
-    const text = shown || (selection() || {}).text;
+    const text = shown || (selection() || {}).text || noteText();
     pill.classList.remove('show');
     say(text);
+  });
+  // the keys, as the buttons showing: not while the person types, nor a key the page took
+  const typing = x => !!x && (x.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(x.tagName));
+  addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat || typing(e.target) || owned(e.key)) return;
+    if (e.key === 'p' && !reading) placePill(); // what was selected a moment ago
+    const b = e.key === 'p' ? (reading ? pauser : pill.classList.contains('show') && pill) : e.key === 'x' && reading && stopper;
+    if (!b) return;
+    e.preventDefault();
+    b.click();
   });
 
   // ---- dictation ----
@@ -610,6 +633,9 @@
     reading: () => !!reading,
     pause,
     paused: () => !!(reading && reading.paused),
+    // note tells the text of the note selected, or '' for none: Read aloud shows for it, and reads
+    // it when no words are selected
+    note: text => { noteSaid = String(text || ''); placePill(); },
     // prime opens what ElevenLabs's audio plays in, in a tap whose reading comes later, once rota
     // answered (a sample of a voice chosen): eleven, for ElevenLabs whatever this device chose
     prime: eleven => { if (eleven ? V.say : elevenSays()) opened(); },

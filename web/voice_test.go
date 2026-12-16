@@ -145,6 +145,32 @@ func TestThePagesSpeakAndListenThroughRota(t *testing.T) {
 	}
 }
 
+// p and x press the reading's own buttons, which name them: p Read aloud, which shows for a note
+// selected as for words, then Pause or Play while it reads, and x Stop; not while the human types,
+// nor a key the page keeps for itself, as the review page keeps x, which deletes a draft there.
+func TestTheKeysPressTheReadingsButtons(t *testing.T) {
+	_, srv := team(t)
+	js := get(t, srv, "/voice.js")
+	for _, want := range []string{
+		"keyed(pill, 'Read aloud', 'p'); keyed(pauser, 'Pause', 'p'); keyed(stopper, 'Stop', 'x');",
+		"keyed(pauser, paused ? 'Play' : 'Pause', 'p')",
+		"const b = e.key === 'p' ? (reading ? pauser : pill.classList.contains('show') && pill) : e.key === 'x' && reading && stopper;",
+		"b.click();",
+		"e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat || typing(e.target) || owned(e.key)",
+		"x.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(x.tagName)",
+		"document.body.dataset.ownkeys",
+		"const text = (selection() || {}).text || noteText();",
+		"note: text => { noteSaid = String(text || ''); placePill(); },",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("voice.js lacks %q", want)
+		}
+	}
+	if js := get(t, srv, "/app.js"); !strings.Contains(js, "['p', 'Read aloud the words selected; while it reads, pause or play on'], ['x', 'Stop reading aloud']") {
+		t.Error("the shortcuts page names p and x")
+	}
+}
+
 func TestTheLogNamesTheDevice(t *testing.T) {
 	for ua, want := range map[string]string{
 		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1": "Safari on iPhone",
