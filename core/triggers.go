@@ -218,7 +218,7 @@ const eventSlack = 5 * time.Minute
 // during says whether at falls in one of the agent's shifts: the one running now, or one in its
 // record. The eventSlack around a shift stops at a teammate's shift: what happens once a teammate
 // is at work is the teammate's doing, such as the triage merging a pull request a minute after
-// the maintainer's shift ended, and it must reach the agent.
+// the developer's shift ended, and it must reach the agent.
 func (t *Team) during(a *Agent, at time.Time, live *Status) bool {
 	type shift struct {
 		agent    string

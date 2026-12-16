@@ -129,7 +129,7 @@ Make `~/.rota` a git repository if you want the journal, inbox and spend committ
 rota ships no agents. An agent is one Markdown file, `agents/<name>.md` in the team folder: settings in
 front matter, then its role, the prompt that says what it does. The setup prompt creates your first agents
 from the blueprints in [setup/blueprints](../setup/blueprints/): proven roles for scouts, a developer, a
-maintainer, a triage and more. Later, write one by hand, or ask the Team in the chat to add one; its page
+triage and more. Later, write one by hand, or ask the Team in the chat to add one; its page
 in the pages and the console's Agents tab edit every setting.
 
 ```
@@ -683,9 +683,9 @@ within ten seconds, is a notification for that chat that opens it, and goes once
 Settings › Notifications says you hear of the chat and of your mail. macOS asks once whether rota may send
 notifications, and the menu says so when they are off.
 
-The menu starts with what the team does ("Next: maintainer · 09:07", "developer is working · 12 min",
+The menu starts with what the team does ("Next: triage · 09:07", "developer is working · 12 min",
 "Paused") and how much of its budget is used. Then one line per agent, those that are on first, as
-"maintainer — next 09:07", with a dot: green while it works, orange while it asks you something, red when
+"triage — next 09:07", with a dot: green while it works, orange while it asks you something, red when
 its last run failed, blue just after it finished, grey while it waits, an empty ring while it is off or
 paused. Its submenu says why it waits, its share of the budget and its last run, and has Run now, Latest
 run, Leave a note…, its model and effort, Paused, Enabled and its work folder. Then the inbox, the team

@@ -2883,16 +2883,16 @@ func TestAManualAgentRunsOnlyWhenAsked(t *testing.T) {
 }
 
 // The minutes around a shift count as its own only until a teammate's shift: the triage merging
-// a pull request right after the maintainer's shift wakes the maintainer.
+// a pull request right after the developer's shift wakes the developer.
 func TestATeammatesShiftEndsTheSlackAroundAShift(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
-	write(t, filepath.Join(root, "agents", "maintainer.md"), "---\nenabled: true\nrepos: o/backend\non: pr-merged\n---\nm\n")
+	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\nrepos: o/backend\non: pr-merged\n---\nd\n")
 	write(t, filepath.Join(root, "agents", "triage.md"), "---\nenabled: true\nrepos: o/backend\n---\nt\n")
 	team := open(t, root)
-	m := team.Agent("maintainer")
+	m := team.Agent("developer")
 	end := time.Now().Add(-30 * time.Minute)
-	team.Runs = []Run{{Time: end.Add(-20 * time.Minute), Agent: "maintainer", Seconds: 20 * 60, Status: "ok"}}
+	team.Runs = []Run{{Time: end.Add(-20 * time.Minute), Agent: "developer", Seconds: 20 * 60, Status: "ok"}}
 	merged := end.Add(2 * time.Minute)
 	triage := &Status{Running: &Running{Agent: "triage", Since: end.Add(time.Minute)}}
 	switch {
@@ -2907,14 +2907,14 @@ func TestATeammatesShiftEndsTheSlackAroundAShift(t *testing.T) {
 	if team.during(m, merged, nil) {
 		t.Fatal("the triage's recorded shift is between them too")
 	}
-	next := end.Add(6 * time.Minute) // the maintainer's next shift, just after the triage's
-	team.Runs = append(team.Runs, Run{Time: next, Agent: "maintainer", Seconds: 60, Status: "ok"})
+	next := end.Add(6 * time.Minute) // the developer's next shift, just after the triage's
+	team.Runs = append(team.Runs, Run{Time: next, Agent: "developer", Seconds: 60, Status: "ok"})
 	if team.during(m, end.Add(3*time.Minute), nil) || !team.during(m, end.Add(5*time.Minute), nil) {
 		t.Fatal("the slack before a shift stops at the teammate's shift before it")
 	}
 	team.Runs = team.Runs[:2]
-	if _, err := team.onEvents([]RepoEvent{{Kind: "pr-merged", Repo: "o/backend", Number: 7, At: merged}}, time.Now()); err != nil || !team.Asked()["maintainer"] {
-		t.Fatalf("the triage's merge right after the maintainer's shift wakes it: %v %v", err, team.Asked())
+	if _, err := team.onEvents([]RepoEvent{{Kind: "pr-merged", Repo: "o/backend", Number: 7, At: merged}}, time.Now()); err != nil || !team.Asked()["developer"] {
+		t.Fatalf("the triage's merge right after the developer's shift wakes it: %v %v", err, team.Asked())
 	}
 }
 
@@ -3295,7 +3295,7 @@ esac`)
 	del := func(agent, branch string) (string, error) {
 		return team.DeleteBranch(context.Background(), agent, "app", branch)
 	}
-	if _, err := del("dev", "maintainer/x"); err == nil || !strings.Contains(err.Error(), "not yours") {
+	if _, err := del("dev", "release/x"); err == nil || !strings.Contains(err.Error(), "not yours") {
 		t.Fatalf("another agent's branch is refused: %v", err)
 	}
 	set("open-dev_1-fix.json", `[{"number":9,"isCrossRepository":false}]`)

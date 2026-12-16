@@ -88,7 +88,7 @@ func doing(m core.Member, as core.AgentStatus, enabled, paused bool, live *core.
 	return as.NextNote
 }
 
-// agentTitle is an agent's line in the menu: "maintainer — next 09:07".
+// agentTitle is an agent's line in the menu: "triage — next 09:07".
 func agentTitle(name, doing string) string {
 	if doing == "" {
 		return name

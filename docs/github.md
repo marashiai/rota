@@ -42,7 +42,8 @@ repositories, and the teams stay off each other's work:
   closed.
 - **The developer** fixes issues in pull requests from its own branches (`<owner>/developer/<issue>`),
   with what was wrong, what changed, the evidence, an independent review, and notes on what you should
-  check: a draft while it works on one, ready for review once it is finished.
+  check: a draft while it works on one, ready for review once it is finished. It also keeps the team's
+  pull requests mergeable, and tests each branch after pull requests merge into it.
 - **Draft means the team is still on it.** A draft pull request is being worked on: the Reviews tab does
   not ask for your review, and nothing merges it. Ready for review means finished. An agent that starts
   work on one that is ready makes it a draft first, as any engineer does, so no one reviews or merges it
@@ -50,8 +51,6 @@ repositories, and the teams stay off each other's work:
   sends back a draft too. An agent marks ready only its own work: a draft someone parked on purpose
   stays one until they mark it ready. Your approval stays through it: an approved pull request merges
   once it is ready again, with what was pushed since.
-- **The maintainer** keeps the team's pull requests mergeable, and may open small ones of its own from
-  `<owner>/maintainer/<topic>`.
 - **The triage** judges every open pull request assigned to you, labels it, and merges the safe ones with `rota merge`.
 - **The rollout agent** lists the steps only you can do, and follows them up.
 - **The release agent** runs only when you ask for it. It proposes the way to production and the
@@ -126,7 +125,7 @@ when:
   carry the `hold_label` either;
 - it is not stacked on another open pull request's branch.
 
-One behind its base merges too: the maintainer tests the base after each merge, and the triage merges
+One behind its base merges too: the developer tests the base after each merge, and the triage merges
 nothing more in a repository while an issue labelled `rota:main-broken` is open there, except its fix.
 
 Before it merges one that others are stacked on, it points those at its base, so GitHub does not close

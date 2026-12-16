@@ -165,7 +165,7 @@ func TestReadNotesFold(t *testing.T) {
 		Threads: []*review.Thread{
 			{ID: "w0", Notes: []*review.Note{note("w0", "developer", 0, "An earlier report.")}},
 			{ID: "w1", Notes: []*review.Note{note("w1", "triage", 1, "**Triage verdict: needs-review (unchanged).** Not merged.")}},
-			{ID: "w2", Notes: []*review.Note{note("w2", "maintainer", 2, "Maintainer: merged main.")}},
+			{ID: "w2", Notes: []*review.Note{note("w2", "developer", 2, "Merged main into it.")}},
 			{ID: "w3", Notes: []*review.Note{note("w3", "developer", 5, "Changed as asked.")}},
 			{ID: "l", Path: "a.go", Line: 2, HeadLine: 2, Head: c1, Notes: []*review.Note{note("l", "me", 1, "why b?"), note("l2", "developer", 6, "because c")}},
 		}}
@@ -222,7 +222,7 @@ func TestReadNotesFold(t *testing.T) {
 			t.Errorf("lacks %q:\n%s", want, text())
 		}
 	}
-	if strings.Contains(text(), "Maintainer: merged main") {
+	if strings.Contains(text(), "Merged main into it") {
 		t.Errorf("a read note shows open:\n%s", text())
 	}
 	if n := strings.Count(text(), " new"); n != 3 {

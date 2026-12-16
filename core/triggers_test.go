@@ -200,7 +200,7 @@ func TestTheOrganizerTellsWhatClosesOrLosesALabel(t *testing.T) {
 func TestTheOrganizerWatchesTheTriggersRepositories(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
-	write(t, filepath.Join(root, "agents", "maintainer.md"), "---\nenabled: true\nevery: 1d\nrepos: o/app, o/web\non: pr-merged\n---\nm\n")
+	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\nevery: 1d\nrepos: o/app, o/web\non: pr-merged\n---\nd\n")
 	write(t, filepath.Join(root, "agents", "scout.md"), "---\nenabled: true\nevery: 1d\nrepos: o/other\n---\ns\n")
 	gh := filepath.Join(root, "gh")
 	os.MkdirAll(gh, 0o755)
@@ -230,10 +230,10 @@ PY`)
 	}
 	answer("app", `{"number":6,"title":"Fix leak","mergedAt":"`+time.Now().UTC().Format(time.RFC3339)+`"},{"number":5,"title":"Old","mergedAt":"2026-11-19T10:00:00Z"}`)
 	said, _ = team.watchOnce(ctx, time.Now().Add(watchEvery))
-	if len(said) != 1 || said[0] != "pr-merged o/app#6 → maintainer (asked for)" || !team.Asked()["maintainer"] {
+	if len(said) != 1 || said[0] != "pr-merged o/app#6 → developer (asked for)" || !team.Asked()["developer"] {
 		t.Fatalf("a merge reaches the agent that starts on it: %q %v", said, team.Asked())
 	}
-	if n := team.Notes("maintainer"); len(n) != 1 || n[0].From != "github" || n[0].About != "o/app#6" || len(team.Notes("scout")) != 0 {
+	if n := team.Notes("developer"); len(n) != 1 || n[0].From != "github" || n[0].About != "o/app#6" || len(team.Notes("scout")) != 0 {
 		t.Fatalf("as a note: %+v", n)
 	}
 	var state map[string]watchRepo

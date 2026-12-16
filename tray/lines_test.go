@@ -60,7 +60,7 @@ func TestAnAgentsLineSaysWhatItDoesInAFewWords(t *testing.T) {
 			t.Errorf("look(%+v) = %q, want %q", c.m, got, c.look)
 		}
 	}
-	if got := agentTitle("maintainer", "next 09:07"); got != "maintainer — next 09:07" {
+	if got := agentTitle("triage", "next 09:07"); got != "triage — next 09:07" {
 		t.Errorf("agentTitle = %q", got)
 	}
 	if got := agentTitle("qa", ""); got != "qa" {
@@ -73,7 +73,7 @@ func TestTheMenusFirstLinesSayWhatTheTeamDoes(t *testing.T) {
 	soon, later := now.Add(27*time.Minute), now.Add(6*time.Hour)
 	idle := &core.Status{Pid: 1, Pool: core.Pool{Enforced: true, Quota: 100, Used: 10, Period: "this week"}, Agents: []core.AgentStatus{
 		{Name: "stack", Enabled: true, NextRun: later}, {Name: "seo", Enabled: false, NextRun: now.Add(time.Minute)},
-		{Name: "maintainer", Enabled: true, NextRun: soon}, {Name: "qa", Enabled: true, Paused: true, NextRun: now.Add(2 * time.Minute)},
+		{Name: "triage", Enabled: true, NextRun: soon}, {Name: "qa", Enabled: true, Paused: true, NextRun: now.Add(2 * time.Minute)},
 	}}
 	working := &core.Status{Pid: 1, Running: &core.Running{Agent: "developer", Host: "local", Since: now.Add(-3 * time.Minute)}}
 	for _, c := range []struct {
@@ -85,7 +85,7 @@ func TestTheMenusFirstLinesSayWhatTheTeamDoes(t *testing.T) {
 		{nil, "rota.conf: line 3: unknown setting", "rota.conf: line 3: unknown setting"},
 		{working, "", "developer is working · 3 min"},
 		{&core.Status{Pid: 1, Paused: true}, "", "Paused: no new shift starts"},
-		{idle, "", "Next: maintainer · 09:07"},
+		{idle, "", "Next: triage · 09:07"},
 		{&core.Status{Pid: 1}, "", "Running"},
 	} {
 		if got := status(c.live, c.problem, now); got != c.want {

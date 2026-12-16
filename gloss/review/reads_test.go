@@ -13,7 +13,7 @@ func TestANoteIsReadUpToItsThreadsMarkOrAll(t *testing.T) {
 	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
 	rv := &Review{Viewer: "me", Threads: []*Thread{
 		{ID: "a", Notes: []*Note{{ID: "a", Account: "me", Author: "triage", Named: true, Created: at(1)}, {ID: "a2", Account: "me", Created: at(2)}, {ID: "a3", Account: "me", Author: "dev", Named: true, Created: at(5)}}},
-		{ID: "b", Notes: []*Note{{ID: "b", Account: "me", Author: "maintainer", Named: true, Created: at(3)}}},
+		{ID: "b", Notes: []*Note{{ID: "b", Account: "me", Author: "developer", Named: true, Created: at(3)}}},
 		{ID: "c", Notes: []*Note{{ID: "c", Account: "me", Created: at(4)}, {ID: "c2", Account: "me", Draft: true, Created: at(6)}}},
 	}}
 	a, b, c := rv.Threads[0], rv.Threads[1], rv.Threads[2]
