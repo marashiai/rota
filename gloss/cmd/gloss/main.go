@@ -41,7 +41,8 @@ Writing under a name (agents), published at once:
   gloss post  <pr> --as <name> < notes.json     many notes: [{"commit","file","line","old","hunk","text"}]
   gloss reply <pr> <note-id> --as <name> --text <text>
   gloss resolve <pr> <note-id>... --as <name>
-                                        threads you began whose notes no longer hold: they fold
+                                        threads you began whose notes no longer hold, and threads
+                                        anyone began whose last note is your answer: they fold
 
 Reviewing:
   gloss review <pr> [--on-send <command>]

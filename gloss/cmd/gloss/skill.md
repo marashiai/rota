@@ -76,8 +76,10 @@ pull request, read your notes on it (`gloss notes <pr>`) and resolve each one th
 `gloss resolve <pr> <note-id> --as <name>`, which folds it in gloss's views and on GitHub. When
 your note on the whole change no longer says where the pull request stands, post a new one and
 resolve the old. A note on a line a later commit changed shows as "changed by a later commit":
-resolve it, and post again on the line as it is now what still holds. You resolve only threads you
-began that no person wrote in: those stay open for them, so answer there when one waits on you.
+resolve it, and post again on the line as it is now what still holds. Once you answered a thread,
+whoever began it, the reviewer included, and nothing is left for you to do there, resolve it too.
+A thread you have not answered, or that someone wrote in after your answer, stays open: answer
+there when one waits on you.
 
 Do not reply to a thread that is not waiting on you. Never write a note without your name: `--as`, or
 `$GLOSS_AUTHOR` when it is set.

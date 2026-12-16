@@ -88,31 +88,70 @@ func TestTheAgentsNotesOnChangedLinesResolve(t *testing.T) {
 	}
 }
 
-// An agent resolves the threads it began, a PR comment by hiding it as resolved; not another's,
-// nor one a person wrote in.
-func TestAnAgentResolvesOnlyItsOwnNotes(t *testing.T) {
+func triageNote(id string) *Note {
+	return &Note{ID: id, Author: "triage", Named: true, kind: inComment}
+}
+
+// An agent resolves the threads it began that no person wrote in, a PR comment by hiding it as
+// resolved; not another's it has not answered, nor one a person wrote in after it.
+func TestAnAgentResolvesItsOwnNotes(t *testing.T) {
 	rv := &Review{PR: "o/r#1", Threads: []*Thread{
 		{ID: "p", Notes: []*Note{{ID: "p", Author: "developer", Named: true, kind: inIssue}}},
 		{ID: "l", ghThread: "TL", Notes: []*Note{agentNote("l")}},
-		{ID: "o", ghThread: "TO", Notes: []*Note{{ID: "o", Author: "triage", Named: true, kind: inComment}}},
+		{ID: "n", ghThread: "TN", Notes: []*Note{agentNote("n"), triageNote("n2")}},
+		{ID: "o", ghThread: "TO", Notes: []*Note{triageNote("o")}},
 		{ID: "h", ghThread: "TH", Notes: []*Note{personNote("h")}},
 		{ID: "w", ghThread: "TW", Notes: []*Note{agentNote("w"), personNote("w2")}},
-		{ID: "v", ghThread: "TV", Notes: []*Note{agentNote("v"), personNote("v2"), agentNote("v3")}},
 	}}
 	c, got := fakeGraphQL(t, "")
 	ctx := context.Background()
-	for _, id := range []string{"p", "l"} {
+	for _, id := range []string{"p", "l", "n"} {
 		if err := c.Resolve(ctx, rv, "developer", id); err != nil {
 			t.Fatalf("its own %s: %v", id, err)
 		}
 	}
-	for id, want := range map[string]string{"o": "only who began", "h": "only who began", "w2": "a person wrote", "v": "a person wrote", "x": "no note"} {
+	for id, want := range map[string]string{"o": "not answered", "h": "not answered", "w2": "after you", "x": "no note"} {
 		if err := c.Resolve(ctx, rv, "developer", id); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v, want %q", id, err, want)
 		}
 	}
-	if !slices.Equal(got(), []string{"minimizeComment p", "resolveReviewThread TL"}) {
+	if !slices.Equal(got(), []string{"minimizeComment p", "resolveReviewThread TL", "resolveReviewThread TN"}) {
 		t.Fatalf("mutations: %v", got())
+	}
+}
+
+// An agent resolves a thread anyone began, a person or another agent, once its answer there is
+// the last note: nothing is left for it to do. One it has not answered, or that someone wrote in
+// after its answer, a draft included, stays open, and the refusal says to answer with gloss reply.
+func TestAnAgentResolvesAThreadItAnswered(t *testing.T) {
+	rv := &Review{PR: "o/r#1", Threads: []*Thread{
+		{ID: "a", ghThread: "TA", Notes: []*Note{personNote("a"), agentNote("a2")}},
+		{ID: "q", Notes: []*Note{{ID: "q", Author: "amin", Account: "amin", kind: inIssue}, {ID: "q2", Author: "developer", Named: true, kind: inIssue}}},
+		{ID: "t", ghThread: "TT", Notes: []*Note{triageNote("t"), agentNote("t2")}},
+		{ID: "v", ghThread: "TV", Notes: []*Note{agentNote("v"), personNote("v2"), agentNote("v3")}},
+		{ID: "g", ghThread: "TG", Notes: []*Note{personNote("g"), triageNote("g2")}},
+		{ID: "r", ghThread: "TR", Notes: []*Note{personNote("r"), agentNote("r2"), personNote("r3")}},
+		{ID: "u", ghThread: "TU", Notes: []*Note{triageNote("u"), agentNote("u2"), triageNote("u3")}},
+		{ID: "d", ghThread: "TD", Notes: []*Note{personNote("d"), agentNote("d2"), {ID: "d3", Account: "amin", Draft: true, kind: inComment}}},
+	}}
+	c, got := fakeGraphQL(t, "")
+	ctx := context.Background()
+	for _, id := range []string{"a", "q2", "t", "v"} {
+		if err := c.Resolve(ctx, rv, "developer", id); err != nil {
+			t.Fatalf("answered %s: %v", id, err)
+		}
+	}
+	for id, want := range map[string]string{"g": "not answered", "r": "after you", "u": "after you", "d2": "after you"} {
+		err := c.Resolve(ctx, rv, "developer", id)
+		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "gloss reply") {
+			t.Fatalf("%s: %v, want %q and what to do", id, err, want)
+		}
+	}
+	if !slices.Equal(got(), []string{"resolveReviewThread TA", "minimizeComment q", "resolveReviewThread TT", "resolveReviewThread TV"}) {
+		t.Fatalf("mutations: %v", got())
+	}
+	if rv.Threads[4].Resolved || rv.Threads[5].Resolved || rv.Threads[7].Resolved {
+		t.Fatal("a thread left for someone else stays open")
 	}
 }
 

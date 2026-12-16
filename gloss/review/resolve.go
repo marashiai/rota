@@ -9,21 +9,26 @@ import (
 // A note that no longer holds is resolved: a thread GitHub keeps, by resolving it; a note GitHub
 // does not thread (a PR comment), by hiding it as resolved, which GitHub shows folded. gloss's
 // views fold a resolved thread, so the reviewer reads as true of the code now only what still
-// holds. An agent resolves its own notes once the code changed under them; a person's reply in a
-// resolved thread opens it again, so the agents see it.
+// holds. An agent resolves its own notes once the code changed under them, and a thread anyone
+// began once it answered there and nothing is left for it to do; a person's reply in a resolved
+// thread opens it again, so the agents see it.
 
-// Resolve resolves the thread of note noteID for author, who began it: what it says no longer
-// holds. A thread a person wrote in, a draft included, stays open: it is theirs to read.
+// Resolve resolves the thread of note noteID for author once nothing is left there for it: a
+// thread it began that no person wrote in, whose note no longer holds, or a thread anyone began
+// whose last note is author's answer. A thread author has not answered stays open, and so does
+// one someone wrote in after its answer, a draft included: it is theirs to read.
 func (c *Client) Resolve(ctx context.Context, rv *Review, author, noteID string) error {
 	t, n := rv.Thread(noteID)
 	if t == nil || n.Draft || t.Notes[0].Draft {
 		return fmt.Errorf("%s has no note %s", rv.PR, noteID)
 	}
-	if first := t.Notes[0]; !first.Named || first.Author != author {
-		return fmt.Errorf("%s began the thread of note %s: only who began a thread resolves it", first.Author, noteID)
-	}
-	if personal(t) {
-		return fmt.Errorf("a person wrote in the thread of note %s: it stays open for them (answer it with gloss reply if it waits on you)", noteID)
+	by := func(n *Note) bool { return n.Named && n.Author == author && !n.Draft }
+	began := by(t.Notes[0]) && !personal(t)
+	if !began && !by(t.Last()) {
+		if !slices.ContainsFunc(t.Notes, by) {
+			return fmt.Errorf("you have not answered the thread of note %s: answer it with gloss reply first, and resolve it only once nothing is left to do there", noteID)
+		}
+		return fmt.Errorf("%s wrote in the thread of note %s after you: it is theirs to read (answer it with gloss reply if it waits on you, and resolve it only once nothing is left to do there)", t.Last().Author, noteID)
 	}
 	if t.Resolved {
 		return nil
@@ -55,8 +60,9 @@ func (c *Client) ResolveSuperseded(ctx context.Context, rv *Review) ([]*Thread, 
 	return done, nil
 }
 
-// personal says whether a person wrote in t, a draft included: an agent's answer to them there is
-// for them to read, so no agent resolves it. PR comments without a name may be bots' (AsksAgents).
+// personal says whether a person wrote in t, a draft included: no agent resolves it as a note that
+// no longer holds, only once its answer there is the last note. PR comments without a name may be
+// bots' (AsksAgents).
 func personal(t *Thread) bool {
 	return slices.ContainsFunc(t.Notes, func(n *Note) bool { return !n.Named && n.kind != inIssue })
 }

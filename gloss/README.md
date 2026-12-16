@@ -89,7 +89,7 @@ gloss diff owner/name#12 2                     # commit 2's own
 gloss post owner/name#12 --as developer < notes.json
 gloss notes owner/name#12 --open --as developer
 gloss reply owner/name#12 <note-id> --as developer --text "Done in 3f2a1c9: ..."
-gloss resolve owner/name#12 <note-id> --as developer     # a note of yours that no longer holds
+gloss resolve owner/name#12 <note-id> --as developer     # a note of yours that no longer holds, or a thread you answered
 gloss approved owner/name#12                   # approved by a person? fails when not
 ```
 
