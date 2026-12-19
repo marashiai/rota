@@ -110,10 +110,11 @@ type Agent struct {
 	DisallowedTools string `key:"disallowed_tools" label:"Disallowed tools"`
 	ExtraArgs       Words  `key:"extra_args" label:"Extra claude args" help:"space separated"`
 
-	Host   string `key:"host" suggest:"|any" section:"Where it works" label:"Host" help:"where shifts run: empty is this machine, any is any joined host, or a host's name"`
-	GhUser string `key:"gh_user" label:"GitHub account" help:"the gh login shifts act as, on the machine that runs them"`
-	Repos  List   `key:"repos" label:"Repositories" help:"owner/name, comma separated; cloned into its work folder"`
-	DiskGB int    `key:"disk_gb" default:"100" check:">=0" label:"Disk cap" help:"the most its work folder may hold, in GB, as measured after each shift: over it, its next shift frees its own unused files first, or asks you for more; 0: no cap"`
+	Host         string `key:"host" suggest:"|any" section:"Where it works" label:"Host" help:"where shifts run: empty is this machine, any is any joined host, or a host's name"`
+	GhUser       string `key:"gh_user" label:"GitHub account" help:"the gh login shifts act as, on the machine that runs them"`
+	Repos        List   `key:"repos" label:"Repositories" help:"owner/name, comma separated; cloned into its work folder"`
+	AssignedOnly bool   `key:"assigned_only" default:"true" label:"Only the owner's work" help:"it changes only the issues, pull requests and branches that are the owner's, and its triggers and notes leave the rest out; off: it may work on any in its repositories, whoever they are assigned to, and its triggers reach it for all of them. What it opens is assigned to the owner either way"`
+	DiskGB       int    `key:"disk_gb" default:"100" check:">=0" label:"Disk cap" help:"the most its work folder may hold, in GB, as measured after each shift: over it, its next shift frees its own unused files first, or asks you for more; 0: no cap"`
 
 	Warnings []string // settings in the file that were ignored, and why
 }

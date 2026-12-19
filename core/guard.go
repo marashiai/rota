@@ -26,8 +26,9 @@ import (
 // refuses, saying why. It refuses a change to an issue or a pull request that is not assigned to
 // the owner (a comment, an edit, a label, a review, a close, a merge, a note), a push to or the
 // deletion of a branch that is not the team's, and a change to a label, which every team in the
-// repository shares; a new issue or pull request it assigns to the owner. Reading is never
-// refused. It keeps an agent from a colleague's work by mistake; it is not a wall against an agent
+// repository shares; a new issue or pull request it assigns to the owner. An agent whose
+// assigned_only is off may change any issue, pull request and branch; the rest holds for it too.
+// Reading is never refused. It keeps an agent from a colleague's work by mistake; it is not a wall against an agent
 // that means to get around it, which only GitHub's permissions could be, and GitHub has none
 // for one issue at a time.
 
@@ -37,11 +38,12 @@ const guardDir = ".guard"
 // guardTools are what the guard stands in front of.
 var guardTools = []string{"gh", "git", "gloss"}
 
-// guardEnv sets up the guard for a shift of owner's team: the scripts, the real tools for it to
-// run, and the shift's PATH with the scripts first. Claude Code builds each command's shell from
+// guardEnv sets up the guard for a shift of owner's team, of an agent that may change what is not
+// the owner's when anyWork: the scripts, the real tools for it to run, and the shift's PATH with
+// the scripts first. Claude Code builds each command's shell from
 // the person's shell profile, which may put other folders first: the script it reads before each
 // command (CLAUDE_ENV_FILE) puts the guard first again.
-func guardEnv(c *Config, owner string, env []string) ([]string, error) {
+func guardEnv(c *Config, owner string, anyWork bool, env []string) ([]string, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -71,6 +73,10 @@ func guardEnv(c *Config, owner string, env []string) ([]string, error) {
 		return nil, err
 	}
 	env = setEnv(env, "ROTA_OWNER", owner)
+	env = slices.DeleteFunc(env, func(e string) bool { return strings.HasPrefix(e, "ROTA_ANY_WORK=") })
+	if anyWork {
+		env = append(env, "ROTA_ANY_WORK=1")
+	}
 	env = setEnv(env, "PATH", dir+string(os.PathListSeparator)+path)
 	if getEnv(env, "CLAUDE_ENV_FILE") == "" {
 		env = setEnv(env, "CLAUDE_ENV_FILE", profile)
@@ -120,7 +126,7 @@ func Guard(tool string, args []string) error {
 		return fmt.Errorf("%s is not installed on this machine", tool)
 	}
 	if owner := os.Getenv("ROTA_OWNER"); owner != "" {
-		g := guard{owner: owner, run: ghAt(or(os.Getenv("ROTA_REAL_GH"), "gh")), git: real}
+		g := guard{owner: owner, anyone: os.Getenv("ROTA_ANY_WORK") == "1", run: ghAt(or(os.Getenv("ROTA_REAL_GH"), "gh")), git: real}
 		ctx := context.Background()
 		var err error
 		switch tool {
@@ -162,7 +168,8 @@ func ghAt(path string) ghRunner {
 }
 
 type guard struct {
-	owner    string
+	owner    string   // whom what the shift opens is assigned to, and whose work alone it changes
+	anyone   bool     // it may change anyone's work too: its agent's assigned_only is off
 	run      ghRunner // the real gh
 	git      string   // the real git
 	glossAPI string   // GitHub's API for gloss: api.github.com unless set (tests)
@@ -191,6 +198,10 @@ func (g guard) gh(ctx context.Context, args []string) ([]string, error) {
 	case !slices.Contains(ghItemChanges[cmd], verb):
 		return args, nil
 	}
+	ready := cmd == "pr" && verb == "ready" && !slices.Contains(args, "--undo")
+	if g.anyone && !ready { // anyone's is the shift's to change
+		return args, nil
+	}
 	sel, repo := ghSelector(args[2:], ghValued(cmd, verb))
 	view := []string{cmd, "view"}
 	if sel != "" {
@@ -206,10 +217,10 @@ func (g guard) gh(ctx context.Context, args []string) ([]string, error) {
 	if err := g.run(ctx, &it, append(view, "--json", "url,assignees")...); err != nil {
 		return nil, fmt.Errorf("the guard could not tell which %s gh %s %s changes, so it changes nothing (%v): name it by its number first, as gh %s %s <number> …", map[string]string{"pr": "pull request", "issue": "issue"}[cmd], cmd, verb, err, cmd, verb)
 	}
-	if logins := loginsOf(it.Assignees); !assignedTo(g.owner, logins) {
-		return nil, notAssigned(it.URL, g.owner, logins)
+	if logins := loginsOf(it.Assignees); !assignedTo(g.only(), logins) {
+		return nil, notAssigned(it.URL, g.only(), logins)
 	}
-	if cmd == "pr" && verb == "ready" && !slices.Contains(args, "--undo") {
+	if ready {
 		g.resolveSuperseded(ctx, it.URL)
 	}
 	return args, nil
@@ -424,6 +435,12 @@ func (g guard) api(ctx context.Context, args []string) error {
 		return nil
 	}
 	repo, rest := parts[1]+"/"+parts[2], parts[3]
+	if apiLabels.MatchString(rest) && method != "POST" {
+		return errors.New("a label is shared by everyone who works in the repository: only a person changes one")
+	}
+	if g.anyone { // anyone's issues, pull requests and branches are the shift's to change
+		return nil
+	}
 	switch {
 	case apiItem.MatchString(rest):
 		n, _ := strconv.Atoi(apiItem.FindStringSubmatch(rest)[1])
@@ -451,8 +468,6 @@ func (g guard) api(ctx context.Context, args []string) error {
 		if b, ok := strings.CutPrefix(fields["ref"], "refs/heads/"); ok {
 			return g.branch(ctx, repo, b)
 		}
-	case apiLabels.MatchString(rest) && method != "POST":
-		return errors.New("a label is shared by everyone who works in the repository: only a person changes one")
 	}
 	return nil
 }
@@ -473,7 +488,7 @@ func cmpMatch(a, b []string) string {
 // guard cannot tell, and refuses.
 func (g guard) graphql(ctx context.Context, fields map[string]string) error {
 	query := fields["query"]
-	if !mutation.MatchString(query) {
+	if !mutation.MatchString(query) || g.anyone {
 		return nil
 	}
 	var ids []string
@@ -503,8 +518,8 @@ func (g guard) graphql(ctx context.Context, fields map[string]string) error {
 				return err
 			}
 		case n.item() != nil:
-			if it := n.item(); !assignedTo(g.owner, loginsOf(it.Assignees.Nodes)) {
-				return notAssigned(it.URL, g.owner, loginsOf(it.Assignees.Nodes))
+			if it := n.item(); !assignedTo(g.only(), loginsOf(it.Assignees.Nodes)) {
+				return notAssigned(it.URL, g.only(), loginsOf(it.Assignees.Nodes))
 			}
 		}
 	}
@@ -552,7 +567,7 @@ func (n *nodeOwner) item() *nodeItem {
 	return nil
 }
 
-// item checks that repo#n is assigned to the owner.
+// item checks that repo#n is assigned to the owner, when the shift may change only the owner's.
 func (g guard) item(ctx context.Context, repo string, n int) error {
 	var it struct {
 		URL       string    `json:"html_url"`
@@ -561,15 +576,15 @@ func (g guard) item(ctx context.Context, repo string, n int) error {
 	if err := g.run(ctx, &it, "api", "repos/"+repo+"/issues/"+strconv.Itoa(n)); err != nil {
 		return fmt.Errorf("the guard could not tell whom %s#%d is assigned to: %v", repo, n, err)
 	}
-	if logins := loginsOf(it.Assignees); !assignedTo(g.owner, logins) {
-		return notAssigned(or(it.URL, repo+"#"+strconv.Itoa(n)), g.owner, logins)
+	if logins := loginsOf(it.Assignees); !assignedTo(g.only(), logins) {
+		return notAssigned(or(it.URL, repo+"#"+strconv.Itoa(n)), g.only(), logins)
 	}
 	return nil
 }
 
 // branch checks that the team may push to branch in repo, or delete it.
 func (g guard) branch(ctx context.Context, repo, branch string) error {
-	ok, why, err := ownBranch(ctx, g.run, g.owner, repo, branch)
+	ok, why, err := ownBranch(ctx, g.run, g.only(), repo, branch)
 	switch {
 	case err != nil:
 		return fmt.Errorf("the guard could not tell whose branch %s is: %v", branch, err)
@@ -579,6 +594,14 @@ func (g guard) branch(ctx context.Context, repo, branch string) error {
 	return nil
 }
 
+// only is the one whose work alone the shift may change: the owner, or "" for anyone's.
+func (g guard) only() string {
+	if g.anyone {
+		return ""
+	}
+	return g.owner
+}
+
 // gitGlobalValued are git's options before its command that take the next argument as a value.
 var gitGlobalValued = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
 
@@ -586,6 +609,9 @@ var gitGlobalValued = []string{"-C", "-c", "--git-dir", "--work-tree", "--namesp
 // delete, and each must be the team's (ownBranch) or the repository's default branch, which
 // GitHub's branch protection guards as it does for the person. Tags pass.
 func (g guard) push(ctx context.Context, args []string) error {
+	if g.anyone { // anyone's branch is the shift's to push to
+		return nil
+	}
 	at := -1
 	for i := 0; i < len(args); i++ {
 		if a := args[i]; slices.Contains(gitGlobalValued, a) {
@@ -687,9 +713,10 @@ func pushedBranches(out string) (to string, branches []string) {
 // glossWrites are gloss's commands that write on a pull request.
 var glossWrites = []string{"note", "post", "reply", "resolve"}
 
-// gloss checks a gloss command that writes on a pull request: it must be assigned to the owner.
+// gloss checks a gloss command that writes on a pull request: it must be assigned to the owner,
+// when the shift may change only the owner's.
 func (g guard) gloss(ctx context.Context, args []string) error {
-	if len(args) == 0 || !slices.Contains(glossWrites, args[0]) {
+	if len(args) == 0 || !slices.Contains(glossWrites, args[0]) || g.anyone {
 		return nil
 	}
 	var pos []string

@@ -788,6 +788,13 @@ request is a team's while it is assigned to its owner, and only then:
   never refused. rota merge and rota delete-branch hold to the same rules. The guard keeps an agent off
   a colleague's work by mistake; only GitHub's permissions could stop one that set out to get around it,
   and GitHub has none for one issue at a time.
+- **An agent may be let work on anyone's.** `assigned_only: false` in an agent's file (on for every
+  agent by default; `default_assigned_only` in rota.conf changes that) lets it change any issue, pull
+  request and branch in its repositories, whoever it is assigned to: the guard, rota merge and rota
+  delete-branch let it, its triggers reach it for what happens to anyone's as it happens (and not again
+  when one is given to the owner), and no note waits in its inbox. Its brief says so. What it opens is
+  still assigned to the owner, it still deletes only its own branches, and a label is still a person's
+  to change. The inbox's Issues and Reviews, the plan and the review order stay the owner's.
 - **Notes that no longer hold fold.** The human reads every note that is not resolved as true of the
   code now. When an agent marks a pull request ready (`gh pr ready`), the guard resolves the agents'
   notes on lines a later commit changed, unless a person wrote in the thread, and tells the agent

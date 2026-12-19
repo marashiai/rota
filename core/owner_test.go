@@ -95,8 +95,16 @@ func TestATeamWorksOnlyOnWhatIsAssignedToItsOwner(t *testing.T) {
 	}
 	job, _, read, err := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil, nil))
 	if err != nil || len(read) != 2 || slices.ContainsFunc(read, func(n Note) bool { return n.Text == "rebase it" }) ||
-		!strings.Contains(job.Prompt, "1 note(s) about o/app#2, which are no longer assigned to Amin") || job.Owner != "Amin" {
+		!strings.Contains(job.Prompt, "1 note(s) about o/app#2, which are no longer assigned to Amin") || job.Owner != "Amin" || job.AnyWork ||
+		!strings.Contains(job.Prompt, "Work only on those: list them with --assignee Amin") || strings.Contains(job.Prompt, "{ownwork}") {
 		t.Fatalf("a teammate's note about what is no longer the owner's waits until it is again: %v %+v\n%s", err, read, job.Prompt)
+	}
+	dev := *team.Agent("dev")
+	dev.AssignedOnly = false
+	job, _, read, err = team.brief(&dev, team.schedule(time.Now(), nil, nil))
+	if err != nil || len(read) != 3 || strings.Contains(job.Prompt, "no longer assigned") || job.Owner != "Amin" || !job.AnyWork ||
+		!strings.Contains(job.Prompt, "You are not held to those: you may work on any issue, pull request and branch in your repositories") || strings.Contains(job.Prompt, "Work only on those") {
+		t.Fatalf("an agent whose assigned_only is off reads every note, and is told it may work on anyone's: %v %+v\n%s", err, read, job.Prompt)
 	}
 }
 
@@ -108,11 +116,19 @@ func TestMergeRefusesWhatIsNotTheOwners(t *testing.T) {
 	dir, _ := fakeGitHub(t)
 	answer(t, dir, "pr_view_7_-R_o/app", `{"number":7,"state":"OPEN","baseRefName":"main","headRefName":"bob/dev/7","headRefOid":"abc1234","assignees":[{"login":"bob"}]}`)
 	team := open(t, root)
-	if _, err := team.Merge(context.Background(), "o/app#7", "abc1234"); err == nil || !strings.Contains(err.Error(), "o/app#7 is assigned to bob, not to amin") {
+	if _, err := team.Merge(context.Background(), "", "o/app#7", "abc1234"); err == nil || !strings.Contains(err.Error(), "o/app#7 is assigned to bob, not to amin") {
 		t.Fatalf("a colleague's pull request is theirs to merge: %v", err)
 	}
 	if strings.Contains(ghLog(dir), "pr merge") {
 		t.Fatalf("nothing merged:\n%s", ghLog(dir))
+	}
+	write(t, filepath.Join(root, "agents", "tri.md"), "---\nenabled: true\nrepos: o/app\nassigned_only: false\n---\ntri\n")
+	team = open(t, root)
+	if _, err := team.Merge(context.Background(), "", "o/app#7", "abc1234"); err == nil || !strings.Contains(err.Error(), "assigned to bob") {
+		t.Fatalf("one that is not an agent of the team is held to the owner's: %v", err)
+	}
+	if _, err := team.Merge(context.Background(), "tri", "o/app#7", "abc1234"); err == nil || strings.Contains(err.Error(), "assigned to bob") || !strings.Contains(err.Error(), "no answer for: pr_list_-R_o_app_--state_open_--head_main") {
+		t.Fatalf("an agent whose assigned_only is off merges a colleague's pull request: %v", err)
 	}
 }
 
@@ -149,6 +165,14 @@ func TestAnAgentDeletesOnlyTheTeamsBranches(t *testing.T) {
 	if err := del("amin/dev/3"); err == nil || !strings.Contains(err.Error(), "the branch of o/app#3, is assigned to bob") {
 		t.Fatalf("its latest pull request was handed to a colleague: it is theirs now: %v", err)
 	}
+	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\nassigned_only: false\n---\ndev\n")
+	team = open(t, root)
+	if err := del("amin/dev/3"); err != nil {
+		t.Fatalf("an agent whose assigned_only is off deletes its own branch, whoever its pull request is assigned to: %v", err)
+	}
+	if err := del("bob/dev/1-fix"); err == nil || !strings.Contains(err.Error(), "you delete only branches named amin/dev/<topic>") {
+		t.Fatalf("and only its own: %v", err)
+	}
 }
 
 // The watcher tells the team only what happens to the owner's work. One given to the owner comes
@@ -176,14 +200,25 @@ func TestTheWatcherSeesOnlyTheOwnersWork(t *testing.T) {
 	merged.MergedAt = t0
 	next.Merged.Nodes = []watchedItem{merged}
 	evs, _ := watchDiff("o/app", "amin", &seen, next, t0.Add(watchEvery))
-	var got []string
-	for _, e := range evs {
-		got = append(got, e.Kind+labelPart(e)+" "+e.Ref())
+	reached := func(a *Agent) []string {
+		var got []string
+		for _, e := range evs {
+			if e.reaches(a) {
+				got = append(got, e.Kind+labelPart(e)+" "+e.Ref())
+			}
+		}
+		slices.Sort(got)
+		return got
 	}
-	slices.Sort(got)
 	want := []string{"issue-labeled:rota o/app#3", "pr-labeled:rota:needs-review o/app#4", "pr-ready o/app#4", "unassigned o/app#1"}
-	if !slices.Equal(got, want) {
+	if got := reached(&Agent{AssignedOnly: true}); !slices.Equal(got, want) {
 		t.Fatalf("only the owner's work happens for the team:\n got %q\nwant %q", got, want)
+	}
+	// one whose assigned_only is off hears of what happens to anyone's as it happens, and of nothing
+	// as given; that one was taken from the owner tells it nothing (tellUnassigned)
+	want = []string{"issue-labeled:rota o/app#2", "pr-labeled:rota:needs-review o/app#4", "pr-merged o/app#5", "unassigned o/app#1"}
+	if got := reached(&Agent{}); !slices.Equal(got, want) {
+		t.Fatalf("anyone's work happens for an agent that works on anyone's:\n got %q\nwant %q", got, want)
 	}
 	seen.Owner = "" // as the watcher saw it before teams had owners
 	evs, _ = watchDiff("o/app", "amin", &seen, next, t0.Add(watchEvery))
@@ -286,6 +321,28 @@ func TestTheGuardRefusesChangesToOthersWork(t *testing.T) {
 	if err := g.gloss(ctx, []string{"notes", "o/app#5"}); err != nil {
 		t.Fatalf("gloss reads: %v", err)
 	}
+
+	// an agent whose assigned_only is off changes anyone's; a label is still a person's, and what it
+	// opens is still the owner's
+	g.anyone = true
+	if _, err := g.gh(ctx, []string{"pr", "comment", "--body", "6", "-R", "o/app", "5"}); err != nil {
+		t.Fatalf("a comment on a colleague's pull request goes: %v", err)
+	}
+	for _, args := range [][]string{{"repos/o/app/issues/5/comments", "-f", "body=x"}, {"-X", "PATCH", "repos/o/app/issues/comments/77", "-f", "body=x"},
+		{"graphql", "-f", "query=mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){clientMutationId}}", "-f", "id=PR_kwDObob00001"}} {
+		if err := g.api(ctx, args); err != nil {
+			t.Fatalf("gh api %q goes: %v", args, err)
+		}
+	}
+	if err := g.gloss(ctx, []string{"reply", "o/app#5", "n1", "--as", "dev", "--text", "done"}); err != nil {
+		t.Fatalf("a gloss reply goes: %v", err)
+	}
+	if err := g.api(ctx, []string{"-X", "PATCH", "repos/o/app/labels/bug", "-f", "color=000000"}); err == nil || !strings.Contains(err.Error(), "shared") {
+		t.Fatalf("a label is everyone's still: %v", err)
+	}
+	if args, err := g.gh(ctx, []string{"issue", "create", "--title", "x"}); err != nil || !slices.Equal(args[len(args)-2:], []string{"--assignee", "amin"}) {
+		t.Fatalf("what it opens is assigned to the owner still: %q %v", args, err)
+	}
 }
 
 // A push goes to the team's branches and the default branch; never to a colleague's.
@@ -338,6 +395,11 @@ func TestTheGuardRefusesAPushToAColleaguesBranch(t *testing.T) {
 	if err := g.push(context.Background(), []string{"-C", work, "status"}); err != nil {
 		t.Fatalf("what is no push passes: %v", err)
 	}
+	g.anyone = true
+	if err := push("HEAD:refs/heads/dev/7"); err != nil {
+		t.Fatalf("an agent whose assigned_only is off pushes to a colleague's pull request: %v", err)
+	}
+	g.anyone = false
 	githubRemote = func(string) (string, bool) { return "", false }
 	if err := push("HEAD:refs/heads/bob/dev/2"); err != nil {
 		t.Fatalf("a push elsewhere, such as to a deploy target, is no one's work on GitHub: %v", err)
@@ -359,10 +421,16 @@ func TestTheGuardStandsInFrontOfTheTools(t *testing.T) {
 	bin := t.TempDir()
 	write(t, filepath.Join(bin, "gh"), "#!/bin/sh\n")
 	os.Chmod(filepath.Join(bin, "gh"), 0o755)
-	env, err := guardEnv(c, "amin", []string{"PATH=" + bin, "HOME=/h"})
+	env, err := guardEnv(c, "amin", false, []string{"PATH=" + bin, "HOME=/h", "ROTA_ANY_WORK=1"})
 	dir := c.Path(guardDir)
 	if err != nil || getEnv(env, "PATH") != dir+":"+bin || getEnv(env, "ROTA_REAL_GH") != filepath.Join(bin, "gh") || getEnv(env, "ROTA_OWNER") != "amin" || getEnv(env, "CLAUDE_ENV_FILE") != filepath.Join(dir, "env.sh") {
 		t.Fatalf("the guard first, the real gh for it to run: %v %q", err, env)
+	}
+	if getEnv(env, "ROTA_ANY_WORK") != "" {
+		t.Fatalf("an agent held to the owner's work is held, whatever the environment said: %q", env)
+	}
+	if env, _ := guardEnv(c, "amin", true, []string{"PATH=" + bin}); getEnv(env, "ROTA_ANY_WORK") != "1" || getEnv(env, "ROTA_OWNER") != "amin" {
+		t.Fatalf("an agent whose assigned_only is off may change anyone's, and opens for the owner: %q", env)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "gh")); !strings.Contains(string(b), " guard gh \"$@\"") {
 		t.Fatalf("the script runs rota guard gh:\n%s", b)

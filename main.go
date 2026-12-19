@@ -352,7 +352,7 @@ func command(ctx context.Context, args []string, root, conf string, now time.Tim
 		if err != nil {
 			return err
 		}
-		msg, err := t.Merge(ctx, ref, head)
+		msg, err := t.Merge(ctx, os.Getenv("ROTA_AGENT"), ref, head)
 		if err != nil {
 			return err
 		}

@@ -36,6 +36,7 @@ type Job struct {
 	EnvFile    string    `json:"env_file,omitempty"` // relative to the executor's root; default secrets/<agent>.env
 	GhUser     string    `json:"gh_user,omitempty"`  // GH_TOKEN comes from this account's gh login on the executor
 	Owner      string    `json:"owner,omitempty"`    // the team's owner: the guard keeps the shift to what is assigned to them (guard.go)
+	AnyWork    bool      `json:"any_work,omitempty"` // the agent's assigned_only is off: the guard lets it change what is not the owner's too
 	LiveLog    string    `json:"live_log,omitempty"` // off | tools | all: what the executor reports live
 	Began      time.Time `json:"began,omitzero"`     // a resumed shift: when the shift it resumes began
 }
@@ -119,7 +120,7 @@ func execShift(ctx context.Context, c *Config, job Job, onLine func(string), not
 		return failed(res, err)
 	}
 	if job.Owner != "" {
-		if env, err = guardEnv(c, job.Owner, env); err != nil {
+		if env, err = guardEnv(c, job.Owner, job.AnyWork, env); err != nil {
 			return failed(res, fmt.Errorf("the guard: %w", err))
 		}
 	}

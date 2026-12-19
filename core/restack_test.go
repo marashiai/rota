@@ -121,7 +121,7 @@ PY`)
 	set("base-c.json", `[{"number":12,"headRefName":"g","headRefOid":"`+g1+`"}]`)
 
 	team := open(t, root)
-	msg, err := team.Merge(context.Background(), "o/r#10", u[:7])
+	msg, err := team.Merge(context.Background(), "", "o/r#10", u[:7])
 	if err != nil || !strings.Contains(msg, "#11, #13, #15, #16, #17, #18, #19, stacked on it, now point at main") || !strings.Contains(msg, "rebased, so each lists only its own commits: #11, #12") {
 		t.Fatalf("merged, and the stack rebased: %q %v", msg, err)
 	}

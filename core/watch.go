@@ -21,9 +21,10 @@ import (
 // new tag.
 // It keeps what it saw in watchFile. Its first look at a repository, or at its tags, only takes
 // note of it: what was there before is nothing new. Only what is assigned to the team's owner
-// happens for the team (owner.go): one assigned to the owner since the last look comes to it as if
-// its labels were put on it then, and a ready pull request as made ready; one taken from the owner
-// tells the agent at work, so that it stops working on it.
+// happens for the agents that work only on the owner's (owner.go): one assigned to the owner since
+// the last look comes to them as if its labels were put on it then, and a ready pull request as
+// made ready; one taken from the owner tells such an agent at work, so that it stops working on it.
+// An agent whose assigned_only is off hears of what happens to anyone's, as it happens.
 
 // watchEvery is how often the organizer looks.
 var watchEvery = 2 * time.Minute
@@ -224,15 +225,15 @@ func (t *Team) watchOnce(ctx context.Context, now time.Time) (said []string, err
 // unassignedKind is no trigger: an issue or a pull request was taken from the owner.
 const unassignedKind = "unassigned"
 
-// tellUnassigned tells the agent at work, when its repositories have one, of each issue or pull
-// request taken from the owner: it stops working on it.
+// tellUnassigned tells the agent at work, when its repositories have one and it works only on the
+// owner's, of each issue or pull request taken from the owner: it stops working on it.
 func (t *Team) tellUnassigned(away []RepoEvent, owner string, now time.Time) (said []string, err error) {
 	live := t.Live()
 	if len(away) == 0 || live == nil || live.Running == nil {
 		return nil, nil
 	}
 	a := t.Agent(live.Running.Agent)
-	if a == nil {
+	if a == nil || !a.AssignedOnly {
 		return nil, nil
 	}
 	for _, e := range away {
@@ -269,10 +270,15 @@ func watchDiff(repo, owner string, old *watchRepo, cur watchedRepo, now time.Tim
 		}
 	}
 	var events []RepoEvent
+	emit := func(reach, kind string, n watchedItem, label string, at time.Time) {
+		events = append(events, RepoEvent{Kind: kind, Repo: repo, Number: n.Number, Title: n.Title, Label: label, At: at, Reach: reach})
+	}
 	add := func(kind string, n watchedItem, label string, at time.Time) {
-		if kind == unassignedKind || assignedTo(owner, loginsOf(n.Assignees.Nodes)) { // what is not the owner's happens to someone else
-			events = append(events, RepoEvent{Kind: kind, Repo: repo, Number: n.Number, Title: n.Title, Label: label, At: at})
+		reach := ""
+		if !assignedTo(owner, loginsOf(n.Assignees.Nodes)) { // what is not the owner's happens to someone else, but for the agents that work on anyone's
+			reach = reachAny
 		}
+		emit(reach, kind, n, label, at)
 	}
 	look := func(n watchedItem, pr bool) {
 		later(n.CreatedAt)
@@ -313,17 +319,21 @@ func watchDiff(repo, owner string, old *watchRepo, cur watchedRepo, now time.Tim
 		if k := slices.Index(next.Closed, n.Number); k >= 0 { // open again
 			next.Closed, reopened = slices.Delete(next.Closed, k, k+1), true
 		}
+		add := add
 		switch {
-		case old == nil:
 		case known && had && !prev.Others && it.Others: // taken from the owner
-			add(unassignedKind, n, "", n.UpdatedAt)
-		case known && had && prev.Others && !it.Others: // given to the owner: for the team, it has its labels and readiness now
+			emit("", unassignedKind, n, "", n.UpdatedAt)
+		case known && had && prev.Others && !it.Others: // given to the owner: for the agents that work only on the owner's, it has its labels and readiness now
 			for _, l := range it.Labels {
-				add(kind("labeled"), n, l, n.UpdatedAt)
+				emit(reachOwners, kind("labeled"), n, l, n.UpdatedAt)
 			}
 			if pr && !n.IsDraft {
-				add("pr-ready", n, "", n.UpdatedAt)
+				emit(reachOwners, "pr-ready", n, "", n.UpdatedAt)
 			}
+			add = func(kind string, n watchedItem, label string, at time.Time) { emit(reachAny, kind, n, label, at) } // what changed besides is news to the others only
+		}
+		switch {
+		case old == nil:
 		case reopened && !pr:
 			add("issue-reopened", n, "", n.UpdatedAt)
 		case !had: // new, unless it is an old one the organizer had not seen yet

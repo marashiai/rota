@@ -272,7 +272,7 @@ PY`)
 	set("issue-shop-backend-70.json", `{"state":"CLOSED","labels":[]}`)
 	set("base-developer_55-narrow.json", `[{"number":75}]`)
 	team := open(t, root)
-	merge := func(head string) (string, error) { return team.Merge(context.Background(), "backend#74", head) }
+	merge := func(head string) (string, error) { return team.Merge(context.Background(), "", "backend#74", head) }
 	if _, err := merge("abc1234"); err == nil || !strings.Contains(err.Error(), "waits for: acme/shop-backend#69 is not merged") {
 		t.Fatalf("a pull request waits for the one it depends on: %v", err)
 	}
@@ -304,7 +304,7 @@ PY`)
 		t.Fatalf("the stacked pull request is moved first, then it is merged at the checked commit, its branch left to the repository's setting:\n%s", log)
 	}
 	set("pr-shop-backend-77.json", `{"number":77,"state":"OPEN","baseRefName":"acc","headRefName":"developer/55-narrow","headRefOid":"7777777aa","isCrossRepository":true,"labels":[],"body":""}`)
-	if msg, err := team.Merge(context.Background(), "backend#77", "7777777"); err != nil || strings.Contains(msg, "stacked") {
+	if msg, err := team.Merge(context.Background(), "", "backend#77", "7777777"); err != nil || strings.Contains(msg, "stacked") {
 		t.Fatalf("a pull request from a fork has nothing stacked on it, whatever its branch is called: %q %v", msg, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(gh, "log")); strings.Count(string(b), "pr edit 75") != 1 {
@@ -312,22 +312,22 @@ PY`)
 	}
 	set("pr-shop-backend-76.json", `{"number":76,"state":"OPEN","baseRefName":"developer/55-narrow","headRefName":"developer/57-x","headRefOid":"1234567aa","labels":[],"body":""}`)
 	set("head-developer_55-narrow.json", `[{"number":74}]`)
-	if _, err := team.Merge(context.Background(), "shop-backend#76", "1234567"); err == nil || !strings.Contains(err.Error(), "stacked on #74") {
+	if _, err := team.Merge(context.Background(), "", "shop-backend#76", "1234567"); err == nil || !strings.Contains(err.Error(), "stacked on #74") {
 		t.Fatalf("a stacked pull request waits for its base: %v", err)
 	}
 	set("head-developer_55-narrow.json", `[]`)
 	set("pr-shop-backend-76.json", `{"number":76,"state":"OPEN","baseRefName":"developer/55-narrow","headRefName":"developer/57-x","headRefOid":"1234567aa","labels":[{"name":"Rota:Needs-Rollout"}],"body":""}`)
-	if _, err := team.Merge(context.Background(), "acme/shop-backend#76", "1234567"); err == nil || !strings.Contains(err.Error(), "#76 carries rota:needs-rollout: it is not merged until that label is removed") {
+	if _, err := team.Merge(context.Background(), "", "acme/shop-backend#76", "1234567"); err == nil || !strings.Contains(err.Error(), "#76 carries rota:needs-rollout: it is not merged until that label is removed") {
 		t.Fatalf("a pull request that carries the hold_label itself is not merged: %v", err)
 	}
 	set("pr-shop-backend-76.json", `{"number":76,"state":"OPEN","baseRefName":"acc","headRefName":"developer/57-x","headRefOid":"1234567aa","labels":[{"name":"rota:leave-alone"}],"body":""}`)
-	if _, err := team.Merge(context.Background(), "acme/shop-backend#76", "1234567"); err == nil || !strings.Contains(err.Error(), "#76 carries rota:leave-alone: the human asked the team to leave it alone") {
+	if _, err := team.Merge(context.Background(), "", "acme/shop-backend#76", "1234567"); err == nil || !strings.Contains(err.Error(), "#76 carries rota:leave-alone: the human asked the team to leave it alone") {
 		t.Fatalf("a pull request the human said to leave alone is not merged: %v", err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(gh, "log")); strings.Contains(string(b), "pr merge 76") {
 		t.Fatalf("nothing was merged:\n%s", b)
 	}
-	if _, err := team.Merge(context.Background(), "web#1", "1234567"); err == nil || !strings.Contains(err.Error(), `no repository of the team is "web"`) {
+	if _, err := team.Merge(context.Background(), "", "web#1", "1234567"); err == nil || !strings.Contains(err.Error(), `no repository of the team is "web"`) {
 		t.Fatalf("an unknown repository is refused: %v", err)
 	}
 }

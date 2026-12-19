@@ -111,7 +111,7 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 	if err != nil {
 		return Job{}, nil, nil, err
 	}
-	notes, held := t.heldNotes(t.Notes(a.Name))
+	notes, held := t.heldNotes(a, t.Notes(a.Name))
 	inbox := t.NotesText(notes)
 	if len(held) > 0 {
 		inbox += "\n" + waitingText(held, owner) + "\n"
@@ -156,11 +156,12 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 		"{pages}": t.PagesURL(""), "{labels}": t.labelsText(), "{disk}": t.diskText(a), "{plan}": t.planText(),
 		"{owner}": or(owner, "the human"),
 	}
+	vars["{ownwork}"] = expand(ownWorkText(a), vars)
 	vars["{rules}"] = orNone(strings.TrimSpace(expand(rules, vars)))
 	role := *a // the role links to the pages with {pages}
 	role.Role = expand(a.Role, vars)
 	job := Job{ID: randHex(8), Agent: a.Name, Repos: a.Repos, Args: claudeArgs(t.Config, &role),
-		Prompt: expand(DefaultBrief, vars), RunMinutes: a.RunMinutes, GhUser: a.GhUser, Owner: owner, LiveLog: t.LiveLog}
+		Prompt: expand(DefaultBrief, vars), RunMinutes: a.RunMinutes, GhUser: a.GhUser, Owner: owner, AnyWork: !a.AssignedOnly, LiveLog: t.LiveLog}
 	if !remote {
 		job.WorkDir, job.EnvFile = a.WorkDir, a.EnvFile
 	}

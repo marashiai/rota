@@ -34,6 +34,10 @@ repositories, and the teams stay off each other's work:
   from your team while it works on it, it stops and leaves it as it is until it is yours again.
 - **Branches carry the owner's name:** `<owner>/<agent>/<topic>`, such as `alice/developer/42-login`. An
   agent pushes only to its team's branches, and to that of a pull request assigned to you.
+- **An agent can be let off this.** With `assigned_only: false` in its file, an agent may work on any
+  issue, pull request and branch in its repositories, whoever it is assigned to, and its triggers
+  reach it for all of them. What it opens is still assigned to you. Every agent is held to your work
+  unless you say otherwise (`default_assigned_only` in `rota.conf` changes the default).
 
 [Several people, a team each](reference.md#several-people-a-team-each) says how it works.
 

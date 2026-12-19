@@ -139,6 +139,26 @@ type RepoEvent struct {
 	Label  string    `json:"label,omitempty"` // the labeled and unlabeled ones: the label it got or lost
 	Tag    string    `json:"tag,omitempty"`   // tag-created: the tag
 	At     time.Time `json:"at"`              // when it happened, as GitHub says; else when the organizer saw it
+	Reach  string    `json:"reach,omitempty"` // "": for every agent; reachAny or reachOwners: only for those
+}
+
+// An event's reach, when not every agent's: what happened to what is not the owner's reaches only
+// the agents that work on anyone's (assigned_only off); one given to the owner comes, as new, only
+// to those that work only on the owner's, as the others heard of it as it happened.
+const (
+	reachAny    = "any"
+	reachOwners = "owners"
+)
+
+// reaches says whether e is for a.
+func (e RepoEvent) reaches(a *Agent) bool {
+	switch e.Reach {
+	case reachAny:
+		return !a.AssignedOnly
+	case reachOwners:
+		return a.AssignedOnly
+	}
+	return true
 }
 
 // Ref is the issue or pull request, as owner/name#n; "" for what happened to none, a tag.
@@ -270,7 +290,7 @@ func (t *Team) onEvents(events []RepoEvent, now time.Time) (said []string, err e
 		running := live != nil && live.Running != nil && live.Running.Agent == a.Name
 		ask := false
 		for _, e := range events {
-			if !slices.Contains(a.Repos, e.Repo) {
+			if !slices.Contains(a.Repos, e.Repo) || !e.reaches(a) {
 				continue
 			}
 			trigger, ok := a.On.match(e)

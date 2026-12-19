@@ -159,10 +159,13 @@ func ownBranch(ctx context.Context, gh ghRunner, owner, repo, branch string) (bo
 	return false, fmt.Sprintf("%s is not this team's: no pull request assigned to %s comes from it, and the team names the branches it starts %s/<agent>/<topic>", branch, owner, owner), nil
 }
 
-// heldNotes splits an agent's notes: those it reads now, and those about an open issue or pull
-// request that is no longer assigned to the owner, which wait in its inbox until it is again. The
-// human's own words are never held.
-func (t *Team) heldNotes(notes []Note) (now, held []Note) {
+// heldNotes splits a's notes: those it reads now, and those about an open issue or pull request
+// that is no longer assigned to the owner, which wait in its inbox until it is again. The human's
+// own words are never held, nor anything from an agent that works on anyone's (assigned_only off).
+func (t *Team) heldNotes(a *Agent, notes []Note) (now, held []Note) {
+	if !a.AssignedOnly {
+		return notes, nil
+	}
 	open := t.openWork()
 	for _, n := range notes {
 		if m := fullRefOnly.FindStringSubmatch(n.About); m != nil && n.From != "human" {
@@ -186,6 +189,23 @@ func waitingText(held []Note, owner string) string {
 		}
 	}
 	return fmt.Sprintf("Waiting in your inbox, unread: %d note(s) about %s, which are no longer assigned to %s. Do not work on them; the notes reach you once they are assigned to %s again.", len(held), strings.Join(refs, ", "), owner, owner)
+}
+
+// anyWork says whether agent works on any issue, pull request and branch in its repositories,
+// whoever it is assigned to (assigned_only off). One the team does not have does not.
+func (t *Team) anyWork(agent string) bool {
+	a := t.Agent(agent)
+	return a != nil && !a.AssignedOnly
+}
+
+// ownWorkText is what a's brief says of whose work it may change, {ownwork}.
+func ownWorkText(a *Agent) string {
+	if !a.AssignedOnly {
+		return `- This team is {owner}'s. Other people may run teams of their own in the same repositories, and an issue or a pull request is this team's while it is assigned to {owner}. You are not held to those: you may work on any issue, pull request and branch in your repositories, whoever it is assigned to, and your triggers reach you for all of them. Everything you open, rota assigns to {owner}.
+- Name each branch you start {owner}/{agent}/<topic>.`
+	}
+	return `- This team is {owner}'s. Other people may run teams of their own in the same repositories, so an issue or a pull request is this team's only while it is assigned to {owner}. Work only on those: list them with --assignee {owner} ("gh issue list --assignee {owner}", "gh pr list --assignee {owner}"). One assigned to no one, or only to someone else, you may read, and never change: no comment, label, edit, review, push, close or merge. When one you are working on is no longer assigned to {owner}, stop working on it and leave it as it is, until it is assigned to {owner} again. Everything you open, rota assigns to {owner}. rota refuses a change to what is not {owner}'s, and says why: take that as your answer, and do not look for a way around it.
+- Name each branch you start {owner}/{agent}/<topic>: rota lets you push only to a branch named so, or to that of a pull request assigned to {owner}.`
 }
 
 // branchAgent is the agent of the team that a branch is named for, <owner>/<agent>/… or, as the

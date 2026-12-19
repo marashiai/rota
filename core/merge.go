@@ -51,14 +51,15 @@ func (g ghItem) has(label string) bool {
 	})
 }
 
-// Merge squash-merges the pull request ref names (<repository>#<n>) at head, the commit the
-// agent checked, when what it depends on is in place; otherwise it says what it waits for.
-func (t *Team) Merge(ctx context.Context, ref, head string) (string, error) {
+// Merge squash-merges, for agent, the pull request ref names (<repository>#<n>) at head, the
+// commit the agent checked, when what it depends on is in place; otherwise it says what it waits
+// for.
+func (t *Team) Merge(ctx context.Context, agent, ref, head string) (string, error) {
 	repo, n, err := t.parseRef(ref, "")
 	if err != nil {
 		return "", err
 	}
-	o, err := t.merge(ctx, repo, n, head, false)
+	o, err := t.merge(ctx, repo, n, head, false, t.anyWork(agent))
 	return o.text(), err
 }
 
@@ -69,7 +70,7 @@ func (t *Team) Merge(ctx context.Context, ref, head string) (string, error) {
 // into that one's branch, as its card says. rota merge, which agents run, never gets here: only a
 // card the human applies does.
 func (t *Team) mergeAsHuman(ctx context.Context, repo string, n int) (mergeOutcome, error) {
-	return t.merge(ctx, repo, n, "", true)
+	return t.merge(ctx, repo, n, "", true, true)
 }
 
 // mergeOutcome is what a merge did: what it merged into which branch, and what became of the pull
@@ -128,7 +129,7 @@ var (
 	mergePause = 3 * time.Second
 )
 
-func (t *Team) merge(ctx context.Context, repo string, n int, head string, human bool) (mergeOutcome, error) {
+func (t *Team) merge(ctx context.Context, repo string, n int, head string, human, anyones bool) (mergeOutcome, error) {
 	name := repo + "#" + strconv.Itoa(n)
 	var pr ghItem
 	view := func() error {
@@ -138,7 +139,7 @@ func (t *Team) merge(ctx context.Context, repo string, n int, head string, human
 		return mergeOutcome{}, err
 	}
 	owner := ""
-	if !human { // the team merges only what is its owner's; the human merges what they like
+	if !anyones { // the team merges only what is its owner's; the human, and an agent whose assigned_only is off, merge anyone's
 		var err error
 		if owner, err = t.owner(); err != nil {
 			return mergeOutcome{}, err

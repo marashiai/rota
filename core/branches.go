@@ -30,6 +30,9 @@ func (t *Team) DeleteBranch(ctx context.Context, agent, repoName, branch string)
 	if t.branchAgent(branch) != agent {
 		return "", fmt.Errorf("%s is not yours: you delete only branches named %s/%s/<topic>", branch, or(owner, "<owner>"), agent)
 	}
+	if t.anyWork(agent) { // its branch is its own, whoever the pull request from it is assigned to
+		owner = ""
+	}
 	if ok, why, err := ownBranch(ctx, t.gh, owner, repo, branch); err != nil {
 		return "", err
 	} else if !ok {
