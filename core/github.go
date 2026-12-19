@@ -137,8 +137,12 @@ func (t *Team) gh(ctx context.Context, out any, args ...string) error {
 	return t.ghWith(ctx, os.Environ(), out, args...)
 }
 
-// ghWith runs gh as gh does, with env as its environment.
+// ghWith runs gh as gh does, with env as its environment: as gh_login, unless env says whom.
 func (t *Team) ghWith(ctx context.Context, env []string, out any, args ...string) error {
+	env, err := t.asLogin(env)
+	if err != nil {
+		return fmt.Errorf("gh %s: %w", strings.Join(args[:min(2, len(args))], " "), err)
+	}
 	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
 	defer cancel()
 	cmd := command(ctx, t.Config, t.Root, env, "gh", args...)

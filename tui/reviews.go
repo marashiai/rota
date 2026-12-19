@@ -178,7 +178,7 @@ func (c *console) review(ref string) {
 		c.sayErr(err)
 		return
 	}
-	client, err := core.ReviewClient()
+	client, err := c.t.ReviewClient()
 	if err != nil {
 		c.sayErr(err)
 		return

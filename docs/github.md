@@ -9,8 +9,10 @@ repository setting: it only needs issues, pull requests, branches and labels.
 
 - **Each shift acts as its agent's `gh` login:** `default_gh_user` in `rota.conf`, or `gh_user` in an
   agent's file. rota takes that account's token from `gh` itself, so the login stays in `gh`.
-- **The organizer acts as the active `gh` login** (`gh auth status` marks it) for its own GitHub work:
-  the inbox's lists, the review pages, and the labels.
+- **The organizer acts as `gh_login`** in `rota.conf` for its own GitHub work: the inbox's lists, the
+  review pages, and the labels. Its token, too, comes from `gh`, which must be logged in with it. Without
+  `gh_login`, the organizer acts as the active `gh` login (`gh auth status` marks it), so set it when
+  you keep another account active in `gh` for work of your own.
 - **`GH_TOKEN` in the organizer's environment** overrides both: every shift then acts as that token's
   account, whatever its `gh_user` says.
 - **A separate account for the agents is best.** Their issues and pull requests are then easy to tell
@@ -19,8 +21,8 @@ repository setting: it only needs issues, pull requests, branches and labels.
 
 ## Several people, a team each
 
-Every team belongs to one person, its owner: `owner` in `rota.conf`, or by default the account `gh` is
-logged in with on the team machine. Your colleagues can each run a team of their own in the same
+Every team belongs to one person, its owner: `owner` in `rota.conf`, or by default `gh_login`, or else
+the account `gh` is logged in with on the team machine. Your colleagues can each run a team of their own in the same
 repositories, and the teams stay off each other's work:
 
 - **An issue or a pull request is your team's while it is assigned to you.** The agents assign

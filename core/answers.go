@@ -128,8 +128,8 @@ func talkOf(rv *review.Review) talk {
 
 // reviewLoader reads a pull request's notes as the human: gh's login on this machine. Tests
 // replace it.
-var reviewLoader = func() (func(context.Context, review.Ref) (*review.Review, error), error) {
-	c, err := ReviewClient()
+var reviewLoader = func(cfg *Config) (func(context.Context, review.Ref) (*review.Review, error), error) {
+	c, err := cfg.ReviewClient()
 	if err != nil {
 		return nil, err
 	}

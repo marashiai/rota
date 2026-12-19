@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -31,11 +32,14 @@ var activeLogin = func() (string, error) {
 	return "", fmt.Errorf("rota cannot tell whose team this is: set owner in rota.conf to your GitHub login, or log in with gh auth login")
 }
 
-// owner is the GitHub login the team works for: the owner setting, else gh's logged-in account,
-// as gh said it in the last minute.
+// owner is the GitHub login the team works for: the owner setting, else gh_login, else gh's
+// logged-in account, as gh said it in the last minute.
 func (c *Config) owner() (string, error) {
 	if c.Owner != "" {
 		return c.Owner, nil
+	}
+	if c.GhLogin != "" {
+		return c.GhLogin, nil
 	}
 	loginSaid.Lock()
 	defer loginSaid.Unlock()
@@ -54,6 +58,44 @@ var loginSaid struct {
 	sync.Mutex
 	login string
 	at    time.Time
+}
+
+// asLogin is env for a gh that acts as gh_login: with GH_TOKEN set to the token gh keeps for
+// that login on this machine. env as it is when gh_login is empty, so that gh acts as the account
+// it is logged in with, or when env has a GH_TOKEN of its own, as a shift's has for its gh_user.
+func (c *Config) asLogin(env []string) ([]string, error) {
+	if c.GhLogin == "" || hasEnv(env, "GH_TOKEN") {
+		return env, nil
+	}
+	token, err := c.loginToken()
+	if err != nil {
+		return nil, err
+	}
+	return append(slices.Clip(env), "GH_TOKEN="+token), nil
+}
+
+// loginToken is the token gh keeps for gh_login on this machine, as gh said it in the last
+// minute: a login renewed with gh auth login is used within a minute.
+func (c *Config) loginToken() (string, error) {
+	tokenSaid.Lock()
+	defer tokenSaid.Unlock()
+	if tokenSaid.login == c.GhLogin && time.Since(tokenSaid.at) < time.Minute {
+		return tokenSaid.token, nil
+	}
+	out, err := probe(c, "", os.Environ(), "gh", "auth", "token", "--user", c.GhLogin)
+	token := strings.TrimSpace(string(out))
+	if err != nil || token == "" {
+		return "", fmt.Errorf("gh is not logged in as %s, the gh_login in %s, on this machine: log in with gh auth login, or change gh_login", c.GhLogin, or(c.File, "rota.conf"))
+	}
+	tokenSaid.login, tokenSaid.token, tokenSaid.at = c.GhLogin, token, time.Now()
+	return token, nil
+}
+
+// tokenSaid is the token gh gave for a login last, and when.
+var tokenSaid struct {
+	sync.Mutex
+	login, token string
+	at           time.Time
 }
 
 // ghLogin is an account as gh's JSON gives it, such as an assignee.

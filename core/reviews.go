@@ -501,7 +501,7 @@ type reviewing interface {
 	Send(ctx context.Context, rv *review.Review) (int, error)
 }
 
-var reviewer = func() (reviewing, error) { return ReviewClient() }
+var reviewer = func(c *Config) (reviewing, error) { return c.ReviewClient() }
 
 // ApprovePR approves a pull request as the human, with the drafts they left on it in gloss, and
 // tells the agents, as gloss's Approve does. Once GitHub has the approval, a failure to tell them
@@ -573,7 +573,7 @@ func (t *Team) loadReview(ctx context.Context, repo string, number int) (reviewi
 	if !t.Reviewable(repo) {
 		return nil, nil, fmt.Errorf("%s is not one of the team's repositories", repo)
 	}
-	c, err := reviewer()
+	c, err := reviewer(t.Config)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -582,9 +582,14 @@ func (t *Team) loadReview(ctx context.Context, repo string, number int) (reviewi
 	return c, rv, err
 }
 
-// ReviewClient reads and writes notes on pull requests as the human: gh's login on this machine.
-func ReviewClient() (*review.Client, error) {
-	token, err := review.Token()
+// ReviewClient reads and writes notes on pull requests as the human: gh_login, or gh's login on
+// this machine.
+func (c *Config) ReviewClient() (*review.Client, error) {
+	get := review.Token
+	if c.GhLogin != "" && !hasEnv(os.Environ(), "GH_TOKEN") { // as the gh beside it would act
+		get = c.loginToken
+	}
+	token, err := get()
 	if err != nil {
 		return nil, err
 	}

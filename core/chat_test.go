@@ -591,7 +591,7 @@ func TestTheTeamDoesWhatTheHumanCanDo(t *testing.T) {
 	fakeGh(t, `case "$1 $2" in "pr view") echo '{"headRefName":"developer/one","labels":[]}';; "pr edit"|"pr ready") ;; *) exit 1;; esac # GitHub lists nothing new`)
 	f := &fakeReviewer{}
 	old := reviewer
-	reviewer = func() (reviewing, error) { return f, nil }
+	reviewer = func(*Config) (reviewing, error) { return f, nil }
 	t.Cleanup(func() { reviewer = old })
 	refused(ChatChange{Do: "approve", Thread: "pr:o/shop-creator#3"}, // approved already
 		ChatChange{Do: "approve", Thread: "pr:o/elsewhere#1"},

@@ -762,8 +762,9 @@ to delete once it is not needed.
 ## Several people, a team each
 
 Each person runs a team of their own, on their own machine, and several teams may work in the same
-repositories. A team is its owner's: `owner` in rota.conf, a GitHub login, or by default the account
-`gh` is logged in with on the team machine (`gh config get -h github.com user`). An issue or a pull
+repositories. A team is its owner's: `owner` in rota.conf, a GitHub login, or by default `gh_login`, the
+login rota itself uses on GitHub, or else the account `gh` is logged in with on the team machine
+(`gh config get -h github.com user`). An issue or a pull
 request is a team's while it is assigned to its owner, and only then:
 
 - **What the agents open is assigned to the owner.** rota adds the owner to every `gh issue create`

@@ -434,7 +434,7 @@ func (t *Team) refreshOpen() {
 		return // it has just asked
 	}
 	l := openList{Time: old.Time, Tried: time.Now(), Repos: map[string]map[int]openItem{}, Held: old.Held}
-	load, _ := reviewLoader() // without gh's login, the notes keep where they last stood
+	load, _ := reviewLoader(t.Config) // without gh's login, the notes keep where they last stood
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	failed := false
@@ -526,7 +526,7 @@ func (t *Team) relistOpen(repo string) error {
 	if l.Repos == nil {
 		l.Repos = map[string]map[int]openItem{}
 	}
-	load, _ := reviewLoader()
+	load, _ := reviewLoader(t.Config)
 	news := t.readTalk(repo, items, l.Repos[repo], load)
 	l.Held = t.held(l.Held, repo, l.Repos[repo], items)
 	l.Repos[repo] = items

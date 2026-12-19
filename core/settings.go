@@ -68,7 +68,8 @@ type Config struct {
 	Push      bool   `key:"push" default:"true"`
 	GitAuthor string `key:"git_author" help:"Name <email> of those commits; empty: the machine's git config"`
 
-	Owner string `key:"owner" section:"GitHub" help:"the GitHub login of the person whose team this is: the team works only on issues and pull requests assigned to them, and assigns what it opens to them; empty: the account gh is logged in with on this machine"`
+	Owner   string `key:"owner" section:"GitHub" help:"the GitHub login of the person whose team this is: the team works only on issues and pull requests assigned to them, and assigns what it opens to them; empty: gh_login, or else the account gh is logged in with on this machine"`
+	GhLogin string `key:"gh_login" help:"the gh login rota itself uses on GitHub, which gh must be logged in with on this machine: to watch the team's repositories, to create their labels, and to write what you do in the pages and the console, such as your review notes, approvals and merges; empty: the account gh is logged in with. The agents act as their own gh_user"`
 
 	Labels      Labels `key:"labels" section:"GitHub labels" help:"the team's own labels besides rota and rota:<agent>, the same in every team repository: name color [emoji] description, separated by ;. The emoji marks a pull request that carries it in the Reviews tab"`
 	HoldLabel   string `key:"hold_label" help:"rota merge does not merge a pull request with this label, nor one that depends on one with it, merged or not, until the label is removed"`

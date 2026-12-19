@@ -647,21 +647,23 @@ func eventHTML(e core.Event) string {
 	return ""
 }
 
-// reviewPages serves gloss's review pages under /review/, as gh's login on this machine, for
+// reviewPages serves gloss's review pages under /review/, as gh_login or gh's login here, for
 // the team's repositories only; after the human sends notes, the agent that wrote the pull
 // request is told.
 func (s *site) reviewPages() http.Handler {
 	var mu sync.Mutex
 	var h http.Handler
+	var login string // the gh_login h acts as
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var t *core.Team // nil for the page's own files, which need no team
 		switch p := strings.Trim(r.URL.Path, "/"); p {
 		case "": // the list is the Reviews page
 			http.Redirect(w, r, "/#reviews", http.StatusFound)
 			return
 		case "app.js", "app.css":
 		default:
-			t, err := core.Open(s.root, s.conf)
-			if err != nil {
+			var err error
+			if t, err = core.Open(s.root, s.conf); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -681,13 +683,22 @@ func (s *site) reviewPages() http.Handler {
 			}
 		}
 		mu.Lock()
-		if h == nil {
-			c, err := core.ReviewClient()
+		if h == nil || t != nil && t.GhLogin != login { // a changed gh_login applies at once
+			if t == nil {
+				var err error
+				if t, err = core.Open(s.root, s.conf); err != nil {
+					mu.Unlock()
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+			}
+			c, err := t.ReviewClient()
 			if err != nil {
 				mu.Unlock()
 				http.Error(w, err.Error(), http.StatusServiceUnavailable)
 				return
 			}
+			login = t.GhLogin
 			h = glossweb.New(c, glossweb.Options{Title: "rota", Foot: s.voiceTag(), OnSend: func(ctx context.Context, rv *review.Review, sent int) error {
 				t, err := core.Open(s.root, s.conf)
 				if err != nil {

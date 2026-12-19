@@ -371,3 +371,42 @@ func TestTheGuardStandsInFrontOfTheTools(t *testing.T) {
 		t.Fatal("a tool this machine lacks gets no script")
 	}
 }
+
+// rota's own gh acts as gh_login: its calls carry the token gh keeps for that login, a shift's own
+// GH_TOKEN stays, the review client reads notes as it too, and with no owner the team is its.
+func TestRotasOwnGhActsAsGhLogin(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ngh_login: alice\n")
+	log := filepath.Join(root, "gh.log")
+	fakeGh(t, `if [ "$1 $2 $3" = "auth token --user" ]; then [ "$4" = alice ] && echo tok-alice && exit 0; exit 1; fi
+echo "$1 $2 as ${GH_TOKEN:-none}" >> `+log+`; echo '[]'`)
+	tokenSaid.login = ""
+	t.Setenv("GH_TOKEN", "")
+	team := open(t, root)
+	ctx := context.Background()
+	if err := team.gh(ctx, nil, "label", "list"); err != nil {
+		t.Fatal(err)
+	}
+	if err := team.ghWith(ctx, append(os.Environ(), "GH_TOKEN=tok-shift"), nil, "pr", "list"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := readFile(log), "label list as tok-alice\npr list as tok-shift\n"; got != want {
+		t.Errorf("gh ran as:\n%s\nwant:\n%s", got, want)
+	}
+	if c, err := team.ReviewClient(); err != nil || c.Token != "tok-alice" {
+		t.Errorf("the review client acts as %q, %v; want alice's token", c.Token, err)
+	}
+	if owner, err := team.owner(); owner != "alice" || err != nil {
+		t.Errorf("with no owner, the team is %q's, %v; want gh_login's, alice", owner, err)
+	}
+
+	// a gh_login gh is not logged in with is said, and gh is not run as another account
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ngh_login: bob\n")
+	team = open(t, root)
+	if err := team.gh(ctx, nil, "label", "list"); err == nil || !strings.Contains(err.Error(), "not logged in as bob") {
+		t.Errorf("gh as a login gh does not have: %v", err)
+	}
+	if got := readFile(log); strings.Count(got, "\n") != 2 {
+		t.Errorf("gh ran without bob's login:\n%s", got)
+	}
+}

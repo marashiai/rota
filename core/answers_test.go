@@ -16,7 +16,7 @@ import (
 
 // No test reads a pull request's notes from GitHub: one that wants them gives its own.
 func TestMain(m *testing.M) {
-	reviewLoader = func() (func(context.Context, review.Ref) (*review.Review, error), error) {
+	reviewLoader = func(*Config) (func(context.Context, review.Ref) (*review.Review, error), error) {
 		return nil, errors.New("no GitHub in tests")
 	}
 	activeLogin = func() (string, error) { return "", nil }                                // no owner: everything is the team's, unless a test names one
@@ -27,7 +27,7 @@ func TestMain(m *testing.M) {
 func fakeNotes(t *testing.T, threads *[]*review.Thread, loads *int) {
 	t.Helper()
 	old := reviewLoader
-	reviewLoader = func() (func(context.Context, review.Ref) (*review.Review, error), error) {
+	reviewLoader = func(*Config) (func(context.Context, review.Ref) (*review.Review, error), error) {
 		return func(context.Context, review.Ref) (*review.Review, error) {
 			*loads++
 			return &review.Review{Threads: *threads}, nil
@@ -252,7 +252,7 @@ func TestTheMailApprovesAndNotesAsGlossDoes(t *testing.T) {
 	fakeGh(t, `echo "$*" >> `+log+`; case "$1 $2 $3" in "pr view 9") echo '{"headRefName":"someone/9","labels":[]}';; "pr view"*) echo '{"headRefName":"dev/1","labels":[]}';; *) echo '[]';; esac`)
 	f := &fakeReviewer{}
 	old := reviewer
-	reviewer = func() (reviewing, error) { return f, nil }
+	reviewer = func(*Config) (reviewing, error) { return f, nil }
 	t.Cleanup(func() { reviewer = old })
 	team := open(t, root)
 	if warn, err := team.ApprovePR(context.Background(), "o/app", 1); err != nil || warn != "" {
