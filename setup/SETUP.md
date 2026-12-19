@@ -349,12 +349,10 @@ End with a short summary:
 
 - the team in a table: each agent, what it does, its repositories, when it runs;
 - where to look: the inbox (http://127.0.0.1:7900 unless `web_port` changed it), where questions wait for an answer, pull requests
-  for review, and each agent's messages; that it asks for a password, which whoever opens it first
-  chooses, so they should open it now and choose one (a forgotten one is reset from the menu bar,
-  under More);
+  for review, and each agent's messages;
 - with remote access: the inbox's address on their tailnet, `https://<name>.ts.net`; on an iPhone, add
   it to the Home Screen (Share, Add to Home Screen), open it from there and turn on notifications in
-  Settings › Notifications › This device; that anyone on their tailnet can reach the inbox, and its password keeps it to them; and that this
+  Settings › Notifications › This device; that anyone on their tailnet can use the inbox; and that this
   machine must stay on and awake;
 - how to change the team: ask the Team in the inbox's chat ("make the developer run only at night",
   "add an agent that watches the docs") and accept its proposal, or edit `~/.rota/agents/*.md`, which

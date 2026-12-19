@@ -533,31 +533,11 @@ function settingsPage() {
     <div class="fld" style="display:block"><div>This device</div><div class="small">${pushText()}</div>${pushButtons()}</div></div>
   ${voiceSettings()}
   ${teamSettings()}
-  ${passwordSettings()}
   <div class="gh2">More</div><div class="card">
     <button class="fld" data-view="keys"><span>Keyboard shortcuts</span><span class="v">?</span></button>
     <button class="fld" data-adv=""><span>Advanced</span><span class="v">${TEAM.settings ? TEAM.settings.fields.length + ' settings' : ''}</span></button></div>
   ${S.adv !== null && TEAM.settings ? advancedForm(TEAM.settings.fields) : ''}
   ${TEAM.settings ? `<p class="small" style="text-align:center;margin-top:16px">rota ${esc(TEAM.settings.version)}</p>` : ''}</div>`;
-}
-// passwordSettings: the password the pages ask for, to change; a forgotten one is reset from the
-// Mac's menu bar
-function passwordSettings() {
-  return `<div class="gh2">Password</div><div class="card"><div class="fld" style="display:block"><div class="small">Every device asks for it once, and remembers it if you say so. Changing it asks your other devices for the new one. Forgot it? In the Mac's menu bar, rota › More › Reset password; whoever opens the pages next chooses a new one.</div>
-    <div class="vkey"><input id="pwnew" type="password" autocomplete="new-password" placeholder="New password" aria-label="New password"><input id="pwagain" type="password" autocomplete="new-password" placeholder="The same again" aria-label="The same again"><button class="btn" data-pwset>Change</button></div></div></div>`;
-}
-async function changePassword() {
-  const a = document.getElementById('pwnew'), b = document.getElementById('pwagain');
-  if (!a || !a.value) { toast('Type the new password first'); return; }
-  if (a.value !== b.value) { toast('The two are not the same: type them again'); b.value = ''; b.focus(); return; }
-  try {
-    const r = await fetch('/api/act', {method: 'POST', body: new URLSearchParams({action: 'password', text: a.value, token: TOKEN})});
-    const j = await r.json().catch(() => ({error: r.statusText}));
-    if (!r.ok) { toast(j.error || 'That did not work'); return; }
-    try { if (localStorage.getItem('rota.login')) localStorage.setItem('rota.login', j.key); } catch (e) {} // this device keeps what it kept: now the new key
-    a.value = b.value = '';
-    toast(j.said);
-  } catch (e) { toast('The team’s pages did not answer: ' + (e.message || e)); }
 }
 // voiceSettings: who reads aloud and who takes dictation, the ElevenLabs key that decides it, the
 // voices to choose and hear, how fast it reads and, on this device, how loud
@@ -653,7 +633,7 @@ const teamView = () => S.view === 'team' || S.view === 'shares' || S.view.starts
 const pageView = () => teamView() || S.view === 'settings'; // read from its own endpoint, and kept in the address
 const editing = () => S.roleDraft !== null || Object.keys(S.edits).length > 0 || Object.keys(S.weights).length > 0;
 // typing: the human writes a message, a reply, a role or a setting; the page is not drawn again under them
-const typing = () => { const a = document.activeElement; return !!(a && ['rtext', 'ctext', 'cabout', 'repoin', 'vkey', 'pwnew', 'pwagain', 'vvoice', 'vbrowser', 'vvol', 'vspeed', 'vspeedn'].includes(a.id) && a.value) || editing(); };
+const typing = () => { const a = document.activeElement; return !!(a && ['rtext', 'ctext', 'cabout', 'repoin', 'vkey', 'vvoice', 'vbrowser', 'vvol', 'vspeed', 'vspeedn'].includes(a.id) && a.value) || editing(); };
 // sayBtn reads aloud the message it is on (voice.js): with ElevenLabs, or the browser's voice
 const sayBtn = () => window.rotaVoice ? `<button class="ib vsay" data-say title="Listen" aria-label="Listen">${I.speaker}</button>` : '';
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -1945,7 +1925,6 @@ document.addEventListener('click', e => {
   if (d.open) { S.drawer = false; openIt(d.open); const o = document.getElementById('over'); if (o) o.scrollTop = 0; return; }
   if (d.say !== undefined) { e.stopPropagation(); const box = b.closest('.brow, .msg'), mb = box && box.querySelector('.mb'); if (mb) rotaVoice.say(mb.innerText, b); return; }
   if (d.vkey !== undefined || d.vkeyrm !== undefined) { voiceKey(d.vkeyrm !== undefined); return; }
-  if (d.pwset !== undefined) { changePassword(); return; }
   if (d.vsample) { voiceSample(d.vsample, b); return; }
   if (d.vuse) { rotaVoice.setDevice({[d.vuse]: d.v === 'device' ? 'device' : 'eleven'}); render(); return; }
   if (d.vspeed) { voiceSet({voice_speed: d.vspeed}); return; }

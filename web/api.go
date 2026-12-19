@@ -66,7 +66,7 @@ func (s *site) app(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Security-Policy", strings.Replace(appCSP, "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
 			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		}
-		appPage.Execute(w, map[string]string{"Token": s.token, "JS": assets["app.js"].hash, "CSS": assets["app.css"].hash, "Voice": assets["voice.js"].hash, "Auth": assets["auth.js"].hash})
+		appPage.Execute(w, map[string]string{"Token": s.token, "JS": assets["app.js"].hash, "CSS": assets["app.css"].hash, "Voice": assets["voice.js"].hash})
 		return
 	}
 	a, ok := assets[name]
@@ -264,10 +264,6 @@ func (s *site) apiAct(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	if !s.sameOrigin(r) {
 		reply(http.StatusForbidden, "error", "refused")
-		return
-	}
-	if r.Form.Get("action") == "password" { // text: the new password
-		s.changePassword(w, r, r.Form.Get("text"))
 		return
 	}
 	t, err := core.Open(s.root, s.conf)

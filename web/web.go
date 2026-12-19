@@ -74,8 +74,6 @@ func Serve(ctx context.Context, root, conf string, port int, web core.Pages) err
 	switch {
 	case web == "tailscale":
 		go func() { defer close(alsoDone); serveTailnet(ctx, srv, port) }()
-	case web.IP() != nil:
-		go func() { defer close(alsoDone); serveAddress(ctx, srv, port, web.IP()) }()
 	default:
 		close(alsoDone)
 	}
@@ -109,36 +107,6 @@ func serveTailnet(ctx context.Context, srv *http.Server, port int) {
 		case <-time.After(addressCheck):
 		}
 	}
-}
-
-// serveAddress serves srv at ip too while this machine has that address, as one a VPN gives it
-// only while it is connected; 0.0.0.0 is every address. A listener is closed when its address
-// goes, and opened again when it comes back. Closing srv closes its listener.
-func serveAddress(ctx context.Context, srv *http.Server, port int, ip net.IP) {
-	at := alsoAt{srv: srv, port: port}
-	for ctx.Err() == nil {
-		if ip.IsUnspecified() || hasAddress(ip) {
-			at.move(ip.String())
-		} else {
-			at.move("")
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(addressCheck):
-		}
-	}
-}
-
-// hasAddress says whether one of this machine's interfaces has ip.
-func hasAddress(ip net.IP) bool {
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
-			return true
-		}
-	}
-	return false
 }
 
 // alsoAt serves srv at one address besides this machine's own.
@@ -238,7 +206,7 @@ func Handler(root, conf string, port int) http.Handler {
 				return
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			layout.Execute(w, map[string]any{"Title": title, "Live": live, "Body": body, "Voice": s.footTag()})
+			layout.Execute(w, map[string]any{"Title": title, "Live": live, "Body": body, "Voice": s.voiceTag()})
 		})
 	}
 	reports := func(t *core.Team, name string) (string, bool, template.HTML) { // live while it shows today's
@@ -334,7 +302,7 @@ func Handler(root, conf string, port int) http.Handler {
 	mux.HandleFunc("/questions.json", s.questionsJSON)
 	mux.HandleFunc("/answers.json", s.answersJSON)
 	mux.HandleFunc("/push/", s.push)
-	return s.local(s.gate(mux))
+	return s.local(mux)
 }
 
 // local refuses every request that names a host other than this machine. A website that
@@ -699,7 +667,7 @@ func (s *site) reviewPages() http.Handler {
 				return
 			}
 			login = t.GhLogin
-			h = glossweb.New(c, glossweb.Options{Title: "rota", Foot: s.footTag(), OnSend: func(ctx context.Context, rv *review.Review, sent int) error {
+			h = glossweb.New(c, glossweb.Options{Title: "rota", Foot: s.voiceTag(), OnSend: func(ctx context.Context, rv *review.Review, sent int) error {
 				t, err := core.Open(s.root, s.conf)
 				if err != nil {
 					return err

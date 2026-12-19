@@ -52,7 +52,7 @@ type Config struct {
 	ListenPort int    `key:"listen_port" default:"7800"`
 	WorkerName string `key:"worker_name" help:"the name this machine joins under; empty: its hostname"`
 
-	Web     Pages `key:"web" default:"local" suggest:"local|tailscale|off" section:"Web pages" help:"where rota start serves the pages: local (this machine only, as 127.0.0.1 is), tailscale (also at this machine's Tailscale address, for your phone and other devices), an IP address of this machine's (also there while it has it, such as its address on a VPN; 0.0.0.0 is every network it is on), or off; they ask for a password, which whoever opens them first chooses, and Settings changes; rota web serves them while it is off"`
+	Web     Pages `key:"web" default:"local" suggest:"local|tailscale|off" section:"Web pages" help:"where rota start serves the pages: local (this machine only, as 127.0.0.1 is), tailscale (also at this machine's Tailscale address, for your phone and other devices), or off; never at another address, where anyone on that network could read and use them, as there is no login; anyone on your tailnet can use them; rota web serves them while it is off"`
 	WebPort int   `key:"web_port" default:"7900"`
 
 	VoiceSpeed float64 `key:"voice_speed" default:"1" check:">0" section:"Voice" help:"how fast the pages read aloud, from 1 (normal) to 3: they speed up ElevenLabs's voice keeping its pitch, and the browser's voice reads at it"`
@@ -259,6 +259,12 @@ func (f Field) Set(v any, text string) error {
 	return nil
 }
 
+// outdated is a value a setting took once and no longer does: rota.conf keeps working with what
+// the value is read as now, and says so; Settings refuses it.
+type outdated string
+
+func (o outdated) Error() string { return string(o) }
+
 // checks are the few values with a shape of their own.
 var checks = map[string]func(string) error{
 	"clone_cmd": func(v string) error {
@@ -313,7 +319,11 @@ func apply(v any, fields []Field, kv map[string]string, file string) (warnings [
 			}
 		default:
 			if err := f.Set(v, val); err != nil {
-				return nil, fmt.Errorf("%s: %s: %w", file, k, err)
+				var o outdated
+				if !errors.As(err, &o) {
+					return nil, fmt.Errorf("%s: %s: %w", file, k, err)
+				}
+				warnings = append(warnings, fmt.Sprintf("%s: %s: %s", file, k, o))
 			}
 		}
 	}
@@ -977,7 +987,8 @@ func (z *Zone) UnmarshalText(b []byte) (err error) {
 }
 
 // Pages is where rota start serves the pages: local (this machine only, as 127.0.0.1 is),
-// tailscale, off, or an address of this machine's they are served at too.
+// tailscale (also at this machine's Tailscale address), or off. They have no login and are
+// plain HTTP, so they are never served at an address of another network's.
 type Pages string
 
 func (p *Pages) UnmarshalText(b []byte) error {
@@ -985,19 +996,15 @@ func (p *Pages) UnmarshalText(b []byte) error {
 	switch w := strings.ToLower(v); {
 	case w == "local" || w == "tailscale" || w == "off":
 		*p = Pages(w)
+	case net.ParseIP(v) != nil && net.ParseIP(v).IsLoopback():
+		*p = "local" // 127.0.0.1 by another name
 	case net.ParseIP(v) != nil:
-		*p = Pages(v)
+		// an earlier rota served the pages at any address: they have no login and travel
+		// unencrypted there, so anyone on that network could read and use them
+		*p = "local"
+		return outdated("the pages are no longer served at an address of a network's, where anyone on it could read and use them: served on this machine only; tailscale serves them to your other devices")
 	default:
-		return errors.New("local, tailscale, off, or an IP address")
-	}
-	return nil
-}
-
-// IP is the address the pages are served at besides this machine's own, when web names one:
-// nil for local, tailscale, off and a loopback address.
-func (p Pages) IP() net.IP {
-	if ip := net.ParseIP(string(p)); ip != nil && !ip.IsLoopback() {
-		return ip
+		return errors.New("local, tailscale or off")
 	}
 	return nil
 }

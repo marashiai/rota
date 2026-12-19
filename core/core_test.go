@@ -4601,3 +4601,25 @@ func TestThePoolCountsFromClaudesReset(t *testing.T) {
 		t.Fatalf("no reset this week: %v counted from %v", s.used, s.from)
 	}
 }
+
+// The pages are served on this machine and on Tailscale only: they have no login and are plain
+// HTTP, so at an address of another network's anyone on it could read and use them. An address
+// an earlier rota.conf names is read as local and said; Settings refuses one.
+func TestThePagesAreNeverServedAtAnotherNetworksAddress(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "rota.conf"), "web: 192.168.2.3\n")
+	c, err := LoadConfig(root, "rota.conf")
+	if err != nil || c.Web != "local" || !slices.ContainsFunc(c.Warnings, func(w string) bool { return strings.Contains(w, "rota.conf: web: the pages are no longer served") }) {
+		t.Fatalf("an address in rota.conf is local, and said: %v %q %q", err, c.Web, c.Warnings)
+	}
+	if checkSetting("web", "0.0.0.0") == nil || checkSetting("web", "192.168.2.3") == nil || checkSetting("web", "tailscale") != nil {
+		t.Fatal("Settings refuses an address and takes tailscale")
+	}
+	var p Pages
+	if p.UnmarshalText([]byte("tailscal")) == nil || p.UnmarshalText([]byte(" Local ")) != nil || p != "local" || p.UnmarshalText([]byte("127.0.0.1")) != nil || p != "local" {
+		t.Fatalf("web is local, tailscale or off: %q", p)
+	}
+	if u := (&Config{Web: "local", WebPort: 7900}).PagesURL("/x"); u != "http://127.0.0.1:7900/x" {
+		t.Fatalf("links are this machine's: %s", u)
+	}
+}

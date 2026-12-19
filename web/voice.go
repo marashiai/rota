@@ -13,12 +13,6 @@ import (
 // The pages read aloud and take dictation (voice.js): with ElevenLabs through rota when its key
 // may, else with the browser's own. The key never leaves this machine.
 
-// footTag is what a page that is not the app loads last, as the app's page does: auth.js, which
-// brings the login page back once the password changed, and voice.js.
-func (s *site) footTag() template.HTML {
-	return template.HTML(`<script src="/auth.js?v=`+assets["auth.js"].hash+`"></script>`) + s.voiceTag()
-}
-
 // voiceTag loads voice.js on a page that is not the app: a review page, a report. It carries
 // the pages' token, which the app's page has on its body.
 func (s *site) voiceTag() template.HTML {

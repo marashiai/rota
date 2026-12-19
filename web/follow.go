@@ -184,16 +184,11 @@ func serveRetrying(ctx context.Context, root, conf string, port int, web core.Pa
 // elsewhere is where the human's other devices open the pages, when web serves them beyond this
 // machine.
 func elsewhere(c *core.Config, web core.Pages) string {
-	ip := web.IP()
 	switch {
 	case web == "tailscale" && core.TailscaleIP() == "":
 		return ", and at this machine's Tailscale address once it has one"
 	case web == "tailscale":
 		return ", and on your Tailscale devices at " + c.PagesURL("/")
-	case ip == nil:
-		return ""
-	case ip.IsUnspecified():
-		return fmt.Sprintf(", and at port %d of every address this machine has", c.WebPort)
 	}
-	return ", and at " + c.PagesURL("/") + " while this machine has that address"
+	return ""
 }

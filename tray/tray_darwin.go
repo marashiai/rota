@@ -259,7 +259,6 @@ func (tr *tray) build() {
 			tr.status.SetTitle(upperFirst(err.Error()))
 		}
 	})
-	tr.handle(more.AddSubMenuItem("Reset password…", "of the pages, when it is forgotten: whoever opens them next chooses a new one"), tr.resetPassword)
 	more.AddSeparator()
 	tr.claude, tr.hosts = more.AddSubMenuItem("", ""), more.AddSubMenuItem("", "")
 	tr.claude.Disable()
@@ -498,25 +497,6 @@ func (tr *tray) answer(q core.Question) {
 
 // note asks where a note to the agent goes, when it works on pull requests or issues, each as
 // agents address it, then for the note, in dialogs, and leaves it.
-// resetPassword resets the pages' password, once the human confirms, and opens the pages here,
-// so that they choose the new one before anyone else can.
-func (tr *tray) resetPassword() {
-	go func() {
-		if err := exec.Command("osascript", "-e", "on run argv", "-e", "activate", "-e",
-			`display dialog (item 1 of argv) with title (item 2 of argv) buttons {"Cancel", "Reset"} default button "Reset" cancel button "Cancel" with icon caution`,
-			"-e", "end run", "Every device then asks for the password again, and whoever opens the pages next chooses the new one: the pages open here now, so you can choose it first.", "Reset the pages' password?").Run(); err != nil {
-			return // cancelled
-		}
-		tr.mu.Lock()
-		defer tr.mu.Unlock()
-		if _, err := core.SetPagesPassword(tr.root, ""); err != nil {
-			tr.status.SetTitle("The password could not be reset: " + err.Error())
-			return
-		}
-		tr.openPage("/")
-	}()
-}
-
 func (tr *tray) note(agent string) {
 	go func() {
 		tr.mu.Lock()

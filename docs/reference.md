@@ -603,29 +603,18 @@ page carries, so another site cannot use them; the files on disk stay the source
 run as yourself on this machine, an agent with a shell included, can use the pages as you, as it can edit
 the team folder.
 
-The pages ask for a password, one for the team and no user name. Until there is one, as on a new machine,
-whoever opens the pages first chooses it, from any device, so open them yourself first. Each device asks
-for it once: it then keeps a login key in a cookie, and in its local storage when you tick "Remember on
-this device", so it does not ask again. The password is kept only as a salted hash, with the login key,
-in `secrets/pages.password`; a wrong one waits a second for its answer. Change it in Settings, under
-Password: your other devices then ask for the new one. A forgotten one you reset from the menu bar, under
-More › Reset password…, which opens the pages for you to choose the new one; without the menu bar, as on
-Linux, delete `secrets/pages.password`.
-
 With `web: tailscale` they are also served at this machine's Tailscale address (`rota start` prints
-it), so you can follow the team and answer it from your phone. Anyone on your tailnet can reach them, and
-the password keeps them to you. The pages follow the address as Tailscale comes and goes, and the links the agents write to
+it), so you can follow the team and answer it from your phone. There is no login: anyone on your tailnet
+can use them. The pages follow the address as Tailscale comes and goes, and the links the agents write to
 their evidence (`{pages}` in a role) use it. With `web: local` or `off` they are this machine's only: when
 Tailscale still serves them, as an earlier setting left it, rota has it stop and asks again until it has;
 while Tailscale refuses, the pages are not served at all.
 
-`web` may also be an IP address of this machine's, such as its address on a VPN: the pages are then
-served there too while the machine has that address, and the agents' links use it. They look for it every
-30 seconds, so they appear there within a minute of the VPN connecting and leave when it disconnects;
-`rota start` says where. `0.0.0.0` serves them at every address the machine has, on every network it
-joins, and `local` is `127.0.0.1` by another name. As with `local`, they are not on the tailnet. They are
-served over plain HTTP there, so the password crosses that network as it is typed: let the network's
-firewall decide who reaches them.
+The pages are never served at another address, such as the machine's address on an office network or a
+VPN: they have no login and travel there as plain HTTP, so anyone on that network could read them, and
+what is typed in them, and use them. Over Tailscale they travel encrypted, and only your tailnet's devices
+reach them. A `web` that names an address, as an earlier rota allowed, is read as `local`, and `rota start`
+says so; to reach the pages from another device, put it on your tailnet and set `web: tailscale`.
 
 With `web: tailscale`, rota also has Tailscale serve the pages over HTTPS at this machine's tailnet name
 (`tailscale serve`, with Tailscale's certificate; MagicDNS and HTTPS certificates must be on for the

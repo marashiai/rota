@@ -191,10 +191,9 @@ Then give an agent `host: <that machine>`, or `host: any` for whichever is free.
 [Hosts](docs/reference.md#hosts-running-agents-on-other-machines) for what that machine needs.
 
 > [!WARNING]
-> The inbox asks for a password, and until it has one, whoever opens it first chooses it: open it
-> yourself first. Forgot it? Reset it from the menu bar, under More. Share your tailnet only with people
-> you trust, or limit who can reach the team machine with Tailscale's access controls. rota never serves
-> the inbox through Tailscale Funnel, which would open it to the internet.
+> The inbox has no login: anyone on your tailnet can open it and use it as you. Share your tailnet
+> only with people you trust, or limit who can reach the team machine with Tailscale's access
+> controls. rota never serves the inbox through Tailscale Funnel, which would open it to the internet.
 
 Keep the team machine on and awake: the inbox, the notifications and the shifts all come from it.
 
