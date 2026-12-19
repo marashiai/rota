@@ -238,7 +238,7 @@ func Handler(root, conf string, port int) http.Handler {
 				return
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			layout.Execute(w, map[string]any{"Title": title, "Live": live, "Body": body, "Voice": s.voiceTag()})
+			layout.Execute(w, map[string]any{"Title": title, "Live": live, "Body": body, "Voice": s.footTag()})
 		})
 	}
 	reports := func(t *core.Team, name string) (string, bool, template.HTML) { // live while it shows today's
@@ -334,7 +334,7 @@ func Handler(root, conf string, port int) http.Handler {
 	mux.HandleFunc("/questions.json", s.questionsJSON)
 	mux.HandleFunc("/answers.json", s.answersJSON)
 	mux.HandleFunc("/push/", s.push)
-	return s.local(mux)
+	return s.local(s.gate(mux))
 }
 
 // local refuses every request that names a host other than this machine. A website that
@@ -699,7 +699,7 @@ func (s *site) reviewPages() http.Handler {
 				return
 			}
 			login = t.GhLogin
-			h = glossweb.New(c, glossweb.Options{Title: "rota", Foot: s.voiceTag(), OnSend: func(ctx context.Context, rv *review.Review, sent int) error {
+			h = glossweb.New(c, glossweb.Options{Title: "rota", Foot: s.footTag(), OnSend: func(ctx context.Context, rv *review.Review, sent int) error {
 				t, err := core.Open(s.root, s.conf)
 				if err != nil {
 					return err

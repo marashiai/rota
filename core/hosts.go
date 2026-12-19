@@ -842,7 +842,7 @@ func ServeTailscaleHTTPS(ctx context.Context, port int) error {
 	case st.unknown:
 		return fmt.Errorf("Tailscale's serve setup cannot be read; nothing is changed")
 	case st.funnel:
-		return fmt.Errorf("Tailscale Funnel opens https://%s to the internet; the pages have no login, so they are not served there", st.name)
+		return fmt.Errorf("Tailscale Funnel opens https://%s to the internet, where anyone could choose or guess the pages' password, so they are not served there", st.name)
 	case st.serve == target:
 		return nil
 	case st.taken:

@@ -52,7 +52,7 @@ type Config struct {
 	ListenPort int    `key:"listen_port" default:"7800"`
 	WorkerName string `key:"worker_name" help:"the name this machine joins under; empty: its hostname"`
 
-	Web     Pages `key:"web" default:"local" suggest:"local|tailscale|off" section:"Web pages" help:"where rota start serves the pages: local (this machine only, as 127.0.0.1 is), tailscale (also at this machine's Tailscale address, for your phone and other devices), an IP address of this machine's (also there while it has it, such as its address on a VPN; 0.0.0.0 is every network it is on), or off; there is no login, so anyone who reaches them can use them; rota web serves them while it is off"`
+	Web     Pages `key:"web" default:"local" suggest:"local|tailscale|off" section:"Web pages" help:"where rota start serves the pages: local (this machine only, as 127.0.0.1 is), tailscale (also at this machine's Tailscale address, for your phone and other devices), an IP address of this machine's (also there while it has it, such as its address on a VPN; 0.0.0.0 is every network it is on), or off; they ask for a password, which whoever opens them first chooses, and Settings changes; rota web serves them while it is off"`
 	WebPort int   `key:"web_port" default:"7900"`
 
 	VoiceSpeed float64 `key:"voice_speed" default:"1" check:">0" section:"Voice" help:"how fast the pages read aloud, from 1 (normal) to 3: they speed up ElevenLabs's voice keeping its pitch, and the browser's voice reads at it"`
