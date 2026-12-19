@@ -104,11 +104,7 @@ func status(live *core.Status, problem string, now time.Time) string {
 	case live == nil:
 		return "Not running"
 	case live.Running != nil:
-		s := live.Running.Agent + " is working · " + minutes(now.Sub(live.Running.Since))
-		if h := live.Running.Host; h != "" && h != "local" {
-			s += " on " + h
-		}
-		return s
+		return live.Running.Agent + " is working · " + minutes(now.Sub(live.Running.Since))
 	case live.Held() != "":
 		return "On hold: " + live.Held()
 	case live.Paused:

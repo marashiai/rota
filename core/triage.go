@@ -89,8 +89,6 @@ func triagePrompt(c *Config, a *Agent, r Run, res Result, attempt int) string {
 		outcome = "claude ended with " + strings.TrimPrefix(r.Status, "error:")
 	case r.Status == "failed":
 		outcome = "it could not start"
-	case r.Status == "lost" || r.Status == "busy":
-		outcome = "the host running it was " + r.Status
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are the organizer of a small team of AI agents that maintain one developer's software. "+
@@ -100,7 +98,7 @@ func triagePrompt(c *Config, a *Agent, r Run, res Result, attempt int) string {
 	fmt.Fprintf(&b, "The agent's role:\n%s\n\n", strings.TrimSpace(a.Role))
 	fmt.Fprintf(&b, "What it did, as far as it got (the last part):\n%s\n\n", shiftTail(res, 6000))
 	b.WriteString("Decide whether running the same shift again after a pause is likely to succeed, or whether it would repeat the failure and waste the team's share of Claude. " +
-		"Retrying makes sense when the failure looks transient: an interruption, a crash, a network or provider problem, a host that went away. " +
+		"Retrying makes sense when the failure looks transient: an interruption, a crash, a network or provider problem. " +
 		"Retrying is pointless when the agent was going in circles, " +
 		"or was blocked by something only the human can change (a login, a permission, a missing repository, a decision).\n\n" +
 		"Answer with one JSON object and nothing else:\n" +

@@ -3,7 +3,6 @@ package core
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 )
@@ -15,13 +14,11 @@ type Status struct {
 	Pid        int           `json:"pid,omitempty"` // the organizer's; 0 when it is not running
 	StartedAt  time.Time     `json:"started_at,omitempty"`
 	Paused     bool          `json:"paused"`
-	Listen     string        `json:"listen,omitempty"`
 	Usage      *Usage        `json:"usage,omitempty"`
 	UsageError string        `json:"usage_error,omitempty"`
 	Pool       Pool          `json:"pool"`
 	WeekSince  time.Time     `json:"week_since"`
 	Agents     []AgentStatus `json:"agents"` // the running agent first, then as the team lists them
-	Hosts      []HostState   `json:"hosts"`
 	Next       string        `json:"next,omitempty"`
 	NextTick   time.Time     `json:"next_tick,omitempty"` // the organizer's next look
 	Running    *Running      `json:"running,omitempty"`
@@ -42,7 +39,6 @@ type Pool struct {
 
 type AgentStatus struct {
 	Name       string    `json:"name"`
-	Host       string    `json:"host,omitempty"`
 	Model      string    `json:"model,omitempty"`
 	Effort     string    `json:"effort,omitempty"`
 	Enabled    bool      `json:"enabled"`
@@ -86,14 +82,13 @@ func (a AgentStatus) OverCap() bool { return overCap(a.Disk, a.DiskCap) }
 
 type Running struct {
 	Agent string    `json:"agent"`
-	Host  string    `json:"host"`
 	Since time.Time `json:"since"`
 	Live  string    `json:"live,omitempty"` // what it is doing: its last tool call
 }
 
 // Status is the team now, as the front ends show it: the schedule computed from the files,
 // with the running organizer's own state merged in (its process, the running shift, its
-// next look, the hosts it sees). Claude's usage comes from the organizer's snapshot while it
+// next look). Claude's usage comes from the organizer's snapshot while it
 // runs, else from Claude, a reading up to a minute old reused.
 func (t *Team) Status(now time.Time) Status {
 	live := t.Live()
@@ -108,16 +103,12 @@ func (t *Team) Status(now time.Time) Status {
 			u, uerr = t.lastUsage(), err.Error() // the last reading still shows, with why there is no newer one
 		}
 	}
-	hosts := knownHosts(t.Config)
-	if live != nil {
-		hosts = live.Hosts
-	}
-	s := t.schedule(now, u, hosts)
+	s := t.schedule(now, u)
 	s.only = t.Paused() // as the organizer picks
 	st := t.status(s)
 	st.UsageError = uerr
 	if live != nil {
-		st.Pid, st.StartedAt, st.Running, st.NextTick, st.Stale, st.Listen, st.Seen = live.Pid, live.StartedAt, live.Running, live.NextTick, live.Stale, live.Listen, live.Time
+		st.Pid, st.StartedAt, st.Running, st.NextTick, st.Stale, st.Seen = live.Pid, live.StartedAt, live.Running, live.NextTick, live.Stale, live.Time
 	}
 	if r := st.Running; r != nil { // the agent at work leads the list; the others keep their order
 		if i := slices.IndexFunc(st.Agents, func(a AgentStatus) bool { return a.Name == r.Agent }); i > 0 {
@@ -156,7 +147,7 @@ func (t *Team) RunWait(name string, st Status) RunAsk { return t.RunWaits(st)[na
 // it alone: whether it may start, as eligible says, and whether it starts first, as pick picks,
 // one shift at a time; while the organizer is on hold, nothing starts.
 func (t *Team) RunWaits(st Status) map[string]RunAsk {
-	s := t.schedule(time.Now(), st.Usage, st.Hosts)
+	s := t.schedule(time.Now(), st.Usage)
 	s.only = st.Paused // as the organizer picks
 	out := map[string]RunAsk{}
 	for _, a := range t.Agents {
@@ -270,7 +261,7 @@ func (t *Team) WhyWaits(st Status) map[string]string {
 // nextAfter is the agent that starts when the running shift ends, if the team stays as it is: the
 // organizer's pick without the running agent; "" for none.
 func (t *Team) nextAfter(st Status) string {
-	s := t.schedule(time.Now(), st.Usage, st.Hosts)
+	s := t.schedule(time.Now(), st.Usage)
 	s.only = st.Paused // as the organizer picks
 	if r := st.Running; r != nil {
 		s.paused[r.Agent], s.byHand[r.Agent] = true, false
@@ -307,14 +298,9 @@ func (t *Team) hoursOf(name string) string {
 func (t *Team) status(s *schedule) Status {
 	st := Status{Time: time.Now(), Paused: t.Paused(), WeekSince: s.from, Usage: s.usage,
 		Pool: Pool{Used: s.used, Quota: s.pool, Period: s.period, Enforced: s.usage != nil, TeamPct: t.TeamPct, Pacing: t.Pacing, Free: s.free, Fills: s.periodEnd()}}
-	for name, h := range s.hosts {
-		h.Name = name
-		st.Hosts = append(st.Hosts, h)
-	}
-	sort.Slice(st.Hosts, func(i, j int) bool { return st.Hosts[i].Name < st.Hosts[j].Name })
 	for _, a := range t.Agents {
 		x := s.stat(a)
-		as := AgentStatus{Name: a.Name, Host: a.Host, Model: a.Model, Effort: a.Effort, Enabled: a.Enabled, Paused: s.paused[a.Name],
+		as := AgentStatus{Name: a.Name, Model: a.Model, Effort: a.Effort, Enabled: a.Enabled, Paused: s.paused[a.Name],
 			Priority: a.Priority, Weight: a.Weight, Runs: x.Runs, PeriodPct: x.Period, QuotaPct: s.quota[a.Name], WeekPct: x.Pct, LastRun: x.Last,
 			CanUse: s.canUse[a.Name], CanUseWhy: s.canWhy[a.Name], DiskCap: a.DiskGB}
 		if d, ok := t.DiskOf(a.Name); ok {
@@ -373,18 +359,6 @@ func (a AgentStatus) ModelEffort() string {
 		return s
 	}
 	return or(a.Model) + "/" + or(a.Effort)
-}
-
-func (h HostState) String() string {
-	switch m := append(append([]string{}, h.Problems...), h.MissingGh...); {
-	case h.Online && len(m) > 0:
-		return h.Name + " online, missing " + strings.Join(m, ", ")
-	case h.Online && h.Busy:
-		return h.Name + " online, running a shift"
-	case h.Online:
-		return h.Name + " online, ready"
-	}
-	return h.Name + " offline, last seen " + h.LastSeen.Local().Format("Mon 15:04")
 }
 
 // FreeText says what of the pool no agent can use before it fills up again; "" when none is.

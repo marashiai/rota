@@ -21,9 +21,8 @@ import (
 // resumable is an interrupted shift waiting to be resumed.
 type resumable struct {
 	Session string    `json:"session"`
-	Began   time.Time `json:"began"`          // when the shift started, before any interruption
-	Minutes int       `json:"minutes"`        // how long it ran before it stopped, all interruptions together
-	Host    string    `json:"host,omitempty"` // the joined host it ran on, where its session is
+	Began   time.Time `json:"began"`   // when the shift started, before any interruption
+	Minutes int       `json:"minutes"` // how long it ran before it stopped, all interruptions together
 }
 
 func (c *Config) resumeFile(agent string) string {

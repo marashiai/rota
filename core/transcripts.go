@@ -58,8 +58,8 @@ func (t *Team) shiftRise(a *Agent, before, after *Usage) float64 {
 }
 
 // shiftPart is the part of what Claude Code used on this machine from from to to that ran in
-// work, the shift's work folder, or in a folder within it. It is 1 when none of it ran there,
-// as for a shift on another host: what cannot be split stays the shift's.
+// work, the shift's work folder, or in a folder within it. It is 1 when none of it ran there:
+// what cannot be split stays the shift's.
 func shiftPart(projects, work string, from, to time.Time) float64 {
 	works := []string{work}
 	if real, err := filepath.EvalSymlinks(work); err == nil && real != work {

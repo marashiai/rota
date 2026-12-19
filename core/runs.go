@@ -57,7 +57,7 @@ type RunInfo struct {
 // entryHead is a journal entry's heading; one that ends with its shift's log, logs/<id>.jsonl,
 // names the shift.
 var (
-	entryHead = regexp.MustCompile(`^## \d\d:\d\d \S+ on .*\| log (\S+)$`)
+	entryHead = regexp.MustCompile(`^## \d\d:\d\d \S+ .*\| log (\S+)$`)
 	entryLog  = regexp.MustCompile(`^logs/(\S+)\.jsonl$`)
 )
 

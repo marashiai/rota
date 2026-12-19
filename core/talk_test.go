@@ -25,7 +25,7 @@ func talkTeam(t *testing.T) (*Team, *steering, *[]string) {
 	_, team := chatTeam(t)
 	atWork(t, team, "qa") // qa is at work
 	sent := &[]string{}
-	return team, &steering{t: team, agent: "qa", talks: true, read: map[string]bool{}}, sent
+	return team, &steering{t: team, agent: "qa", read: map[string]bool{}}, sent
 }
 
 // echo is the shift's echo of what was sent to it, as claude echoes a message it takes.
@@ -302,7 +302,7 @@ func TestTheJournalQuotesTheTalk(t *testing.T) {
 		"while [ ! -f "+root+"/listened ]; do sleep 0.02; done\n"+
 		`echo '{"type":"result","subtype":"success","is_error":false,"result":"## Summary\ndone","num_turns":2,"session_id":"s1","usage":{}}'`+"\n")
 	os.Chmod(claude, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nreport_model: off\nchat_model: off\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nreport_model: off\nchat_model: off\nclaude_bin: "+claude+"\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/backend\n---\ndev\n")
 	team := open(t, root)
 	done := make(chan error)
@@ -396,9 +396,7 @@ func TestTheTeamReadsAnAgentsChat(t *testing.T) {
 // What the human writes an agent that is not at work waits for its next shift, which gets it in its
 // brief with what to do with it, shows the agent typing as it begins, and answers it in the chat,
 // never in the mail. Words a shift ended before it answered go to the next, once, and the chat
-// says so; when that one does not answer either, the chat says so, answering for it. An answer in
-// the final message (from a machine where rota say does not work) is in the chat too. A shift on
-// another machine gets the words with how to answer them from there.
+// says so; when that one does not answer either, the chat says so, answering for it.
 func TestTheNextShiftAnswersInTheChat(t *testing.T) {
 	defer func(d time.Duration) { steerEvery = d }(steerEvery)
 	steerEvery = 50 * time.Millisecond
@@ -407,7 +405,7 @@ func TestTheNextShiftAnswersInTheChat(t *testing.T) {
 	write(t, claude, "#!/bin/bash\nread -r prompt\nprintf '%s\\n' \"$prompt\" > "+root+"/prompt.tmp\nmv "+root+"/prompt.tmp "+root+"/prompt\n"+
 		"while [ ! -f "+root+"/go ]; do sleep 0.02; done\nrm "+root+"/go\ncat "+root+"/result\n")
 	os.Chmod(claude, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nreport_model: off\nchat_model: off\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nreport_model: off\nchat_model: off\nclaude_bin: "+claude+"\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/backend\n---\ndev\n")
 	team := open(t, root)
 	prompt := ""
@@ -440,15 +438,6 @@ func TestTheNextShiftAnswersInTheChat(t *testing.T) {
 	if got := chatOf(); !slices.Equal(got, []string{"you: why is CI red?", "rota: dev is not at work now: its next shift answers you here, first thing.", "you: @dev and the deploy?"}) {
 		t.Fatalf("the chat says once when dev answers: %q", got)
 	}
-	remote := *team.Agent("dev")
-	remote.Host = "mini"
-	if job, _, _, err := team.brief(&remote, team.schedule(time.Now(), nil, nil)); err != nil || !strings.Contains(job.Prompt, "\n"+chatAway+"\n") {
-		t.Fatalf("on another machine, the brief says how to answer from there: %v", err)
-	}
-	away, sent := &steering{t: team, agent: "dev", read: map[string]bool{}}, []string{}
-	if away.look(func(text string) bool { sent = append(sent, text); return true }); len(sent) != 1 || !strings.HasSuffix(sent[0], "\n"+chatAway+"\n") || team.Talking("dev") {
-		t.Fatalf("a shift on another machine gets them with how to answer them from there: %q", sent)
-	}
 
 	shift("", func() { // it does not answer
 		if !regexp.MustCompile(`\d\d:\d\d from the human in the team chat: why is CI red\?`).MatchString(prompt) || !strings.Contains(prompt, "in the team chat: and the deploy?") ||
@@ -479,14 +468,5 @@ func TestTheNextShiftAnswersInTheChat(t *testing.T) {
 	})
 	if m := lastChat(t, team); m.Answer != deploy.ID || m.Text != "dev's next shift did not answer you either. Write it again when you still need the answer." || len(team.Notes("dev")) != 0 {
 		t.Fatalf("then the chat says so, answering for it, and no shift gets them again: %+v %+v", m, team.Notes("dev"))
-	}
-
-	green, _ := team.ChatSendTo("dev", "is CI green now?", nil)
-	shift("## Notes to teammates\n@human say: CI is green again.\n", nil) // as from a machine where rota say does not work
-	if m := lastChat(t, team); m.From != "dev" || m.Text != "CI is green again." || m.Answer != green.ID || len(chatPending(team.Chat(100), "dev")) != 0 {
-		t.Fatalf("its answer in its final message is in the chat, and the chat says nothing more: %+v", m)
-	}
-	if len(team.Questions()) != 0 || len(team.Notes("dev")) != 0 || len(team.MessageThreads()) != 0 {
-		t.Fatalf("no question for the human, nothing waits, nothing in the mail: %+v %+v", team.Questions(), team.Notes("dev"))
 	}
 }

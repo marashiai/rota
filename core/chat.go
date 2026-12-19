@@ -260,8 +260,7 @@ func onScreen(about string) string {
 // in the mail. At work on this machine, its shift gets them after its current step, and a talk
 // begins: the agent stops its work and answers with rota say; in a talk, rota listen brings them at
 // once. Not at work, its next shift gets them as it begins, and answers them first; they ask for
-// that shift, as a message in the mail does, and the chat says so. At work on another machine, its
-// shift there gets them after its current step, and answers them as it ends. about is what the
+// that shift, as a message in the mail does, and the chat says so. about is what the
 // human had on their screen as they wrote, as the app says it: a pull request, its review at a file's
 // line, an issue, an agent's page; whoever answers gets it with their words.
 func (t *Team) ChatSendAbout(to, text, about string, wakeTeam func()) (ChatMsg, error) {
@@ -309,7 +308,7 @@ func (t *Team) ChatSendAbout(to, text, about string, wakeTeam func()) (ChatMsg, 
 	id := time.Now().Format("20060102-150405") + "-" + randHex(3)
 	m.ID = chatID(id)
 	ms := []ChatMsg{m}
-	if !t.Steerable(a.Name) || a.Host != "" { // not here to answer now: the chat says when it does, once until it says something
+	if !t.Steerable(a.Name) { // not here to answer now: the chat says when it does, once until it says something
 		if line := t.awayText(a); !t.saidLast(a.Name, line) {
 			ms = append(ms, ChatMsg{Text: line, To: a.Name}) // no answer for it: it answers them itself
 		}
@@ -354,19 +353,10 @@ func chatWords(text, agent string) string {
 }
 
 // awayText is rota's line in an agent's chat as the human writes it while it is not here to answer
-// now: when it does. One that runs on other machines answers as its shift there ends.
+// now: when it does.
 func (t *Team) awayText(a *Agent) string {
 	when := "its next shift answers you here, first thing."
-	if a.Host != "" {
-		when = "its next shift, away from the chat, answers you here as it ends."
-	}
 	switch {
-	case t.Steerable(a.Name):
-		host := "another machine"
-		if st := t.Live(); st != nil && st.Running != nil && st.Running.Agent == a.Name && st.Running.Host != "" {
-			host = st.Running.Host
-		}
-		return fmt.Sprintf("%s is at work on %s, away from the chat: it gets your words after the step it is on, and answers you here as that shift ends.", a.Name, host)
 	case !a.Enabled:
 		return a.Name + " is off: once it is on again, " + when
 	case t.PausedAgents()[a.Name]:
@@ -429,8 +419,7 @@ var errUninvited = errors.New("nothing the human wrote you in the team chat wait
 // Presence is an agent as the chat shows it: online while it works here, when what the human
 // writes it reaches its shift after its current step and it stops its work to talk with them, or
 // at once while they talk; offline when it is not its turn, when what the human writes it waits for
-// its next shift, which answers it in the chat first; or while it works on another machine, away
-// from the chat, when its shift there gets it after its current step and answers it as it ends.
+// its next shift, which answers it in the chat first.
 type Presence struct {
 	Name    string `json:"name"`
 	Online  bool   `json:"online"`
@@ -444,7 +433,7 @@ func (t *Team) ChatPresence(now time.Time) []Presence {
 	st := t.Live()
 	on, off := []Presence{}, []Presence{}
 	for _, a := range t.Agents {
-		if t.Steerable(a.Name) && a.Host == "" {
+		if t.Steerable(a.Name) {
 			p := Presence{Name: a.Name, Online: true, Talking: t.loadTalk(a.Name).Open, Note: "at work: it stops to talk with you after the step it is on"}
 			if p.Talking {
 				p.Note = "talking with you: its work waits"
@@ -469,7 +458,7 @@ func (t *Team) ChatPresence(now time.Time) []Presence {
 		case st == nil:
 			p.Note = "the team is not running"
 		case st.Running != nil && st.Running.Agent == a.Name:
-			p.Note = "working on " + or(st.Running.Host, "another machine") + ", away from the chat"
+			p.Note = "starting its shift"
 		case st.UsageError != "":
 			p.Note = "on hold: no shift starts until Claude's usage can be read"
 		case st.Paused && !t.askedByHand()[a.Name]:
@@ -914,7 +903,7 @@ func (t *Team) ChatBusy() []string {
 	}
 	var msgs []ChatMsg
 	for _, a := range t.Agents {
-		if !t.Steerable(a.Name) || a.Host != "" {
+		if !t.Steerable(a.Name) {
 			continue
 		}
 		if msgs == nil {
@@ -1331,7 +1320,7 @@ PROPOSE {"do": "snooze", "threads": ["<id>", ...], "until": "<a time, as 2026-11
 PROPOSE {"do": "inbox", "set": {"notify": "focused" | "all" | "off", "chat": "all" | "off", "focus": "<1 to 20>", "split": "true" | "false", "after": "next" | "list"}, "why": "..."}   (how the human's inbox works; what their devices hear of their mail (notify) and, at once, of the chat (chat))
 A proposal is one line. A value is one line; an empty one takes the default.
 
-How the organizer chooses who runs, which is how the team comes with each question: it starts one shift at a time, at each look. An agent may start when it is due (its interval since its last run, or a retry's wait; a manual agent only when asked for, by the human or its on and after, never by itself), in its hours, not paused, with work to do, its host ready, and the pool lets it: the only hard limit is the team pool, team_pct of Claude's weekly window, used by the period it paces (a week, or a seventh of it each day), split into fair shares, each agent's its weight's part of all the enabled agents' weights; what a higher-priority agent (a lower number) can still use of its share is held for it. An agent whose share is used starts only on what is free: what the others cannot use before the pool fills again, when one of its shifts fits in it; otherwise it waits until the pool fills again. Of those that may start, the human's requests go first, in the order asked but one whose agent owns the hours it is in before the others; then an agent in hours it owns; then the one that has waited longest. While Claude's usage cannot be read, no shift starts; while the team is paused, only what the human asks for. Run now, the human's request (PROPOSE "run"), skips the agent's interval, a retry's wait, its hours, its pause, its waiting for work and what is held for higher priority, and puts it ahead of every agent the human did not ask for; it skips neither the team pool nor its own fair share nor its host: such an agent still waits. Each agent's line says whether it may start, or why it waits and when it runs next, what a Run now would do, and a run asked for that has not started; rota.log is the organizer's own log, day by day. So before you say an agent will run, read its line: when it waits, say why and when, and what would let it start sooner, which is the human's to decide: a larger weight for it (its share), less for others, or a larger team_pct; never propose a run as if it starts when its line says it waits, and never blame the organizer for what its line explains. What you proposed comes back with what rota answered when it was applied: read it, and say it.
+How the organizer chooses who runs, which is how the team comes with each question: it starts one shift at a time, at each look. An agent may start when it is due (its interval since its last run, or a retry's wait; a manual agent only when asked for, by the human or its on and after, never by itself), in its hours, not paused, with work to do, and the pool lets it: the only hard limit is the team pool, team_pct of Claude's weekly window, used by the period it paces (a week, or a seventh of it each day), split into fair shares, each agent's its weight's part of all the enabled agents' weights; what a higher-priority agent (a lower number) can still use of its share is held for it. An agent whose share is used starts only on what is free: what the others cannot use before the pool fills again, when one of its shifts fits in it; otherwise it waits until the pool fills again. Of those that may start, the human's requests go first, in the order asked but one whose agent owns the hours it is in before the others; then an agent in hours it owns; then the one that has waited longest. While Claude's usage cannot be read, no shift starts; while the team is paused, only what the human asks for. Run now, the human's request (PROPOSE "run"), skips the agent's interval, a retry's wait, its hours, its pause, its waiting for work and what is held for higher priority, and puts it ahead of every agent the human did not ask for; it skips neither the team pool nor its own fair share: such an agent still waits. Each agent's line says whether it may start, or why it waits and when it runs next, what a Run now would do, and a run asked for that has not started; rota.log is the organizer's own log, day by day. So before you say an agent will run, read its line: when it waits, say why and when, and what would let it start sooner, which is the human's to decide: a larger weight for it (its share), less for others, or a larger team_pct; never propose a run as if it starts when its line says it waits, and never blame the organizer for what its line explains. What you proposed comes back with what rota answered when it was applied: read it, and say it.
 
 Each agent has its own chat with the human, beside this one: there the human talks with it, and it answers itself, there and never in the mail: while it works, after the step it is on; when it is not at work, first thing in its next shift, which the human's words ask for. In this chat, the human's @<name> writes to it there. What the human writes may end with what was on their screen as they wrote, "(on their screen: …)", such as a pull request's review at a file's line, or an issue: what "this" means to them. The human may stop you as you answer, as in any chat; what they wrote after that is what they ask now. Words of theirs that begin "(edited)" replace what they wrote before, which they edited: answer the new words as if the old were never said. Read an agent's chat with your agent_chat tool when what they said, or how their talk goes, matters to what the human asks you; the team as it comes with each question says which agent talks with the human now. Never speak as an agent: say what its journal or its chat says it did.`
 

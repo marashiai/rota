@@ -52,8 +52,6 @@ commands:
   enable <agent...>  | disable <agent...>   turn agents on or off
   log <agent> [n]   the transcript of the agent's latest (or n-th latest) shift
   attach <agent>    follow the agent's running shift
-  pair          print a one-time code with which a host may join this organizer
-  join <organizer> [code]   this machine runs shifts for the organizer (its Tailscale name or address)
   web           serve the pages on localhost while the organizer is off
   tray          the macOS menu bar
   usage         what Claude reports about the subscription's rate windows
@@ -544,31 +542,9 @@ func command(ctx context.Context, args []string, root, conf string, now time.Tim
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 		fmt.Fprintf(w, "version:\t%s\nroot:\t%s\n", buildDesc(), t.Root)
 		for _, f := range core.ConfigFields {
-			v := f.Get(t.Config)
-			if f.Key == "worker_name" {
-				v = t.Worker()
-			}
-			fmt.Fprintf(w, "%s:\t%s\n", f.Key, or(v, "none"))
+			fmt.Fprintf(w, "%s:\t%s\n", f.Key, or(f.Get(t.Config), "none"))
 		}
 		return w.Flush()
-	case "pair":
-		code, err := t.Pair()
-		if err != nil {
-			return err
-		}
-		me := core.TailscaleIP()
-		if me == "" {
-			me = "<this machine's address>"
-		}
-		fmt.Printf("pairing code %s, valid %d minutes, one host.\nOn that host run:  rota join %s %s\n", code, core.PairMinutes, me, code)
-		return nil
-	case "join":
-		org, err := arg(1, "the organizer, e.g. rota join mac <code>")
-		if err != nil {
-			return err
-		}
-		code, _ := arg(2, "")
-		return t.Join(ctx, org, code)
 	}
 	return fmt.Errorf("unknown command %q (rota help lists them)", args[0])
 }
@@ -577,7 +553,7 @@ func command(ctx context.Context, args []string, root, conf string, now time.Tim
 func printStatus(st core.Status) {
 	fmt.Println("organizer:", st.Organizer())
 	if r := st.Running; r != nil {
-		fmt.Printf("shift: %s on %s since %s\n", r.Agent, r.Host, r.Since.Local().Format("15:04"))
+		fmt.Printf("shift: %s since %s\n", r.Agent, r.Since.Local().Format("15:04"))
 	}
 	switch {
 	case st.Usage != nil:
@@ -587,11 +563,6 @@ func printStatus(st core.Status) {
 	default:
 		fmt.Println("claude: usage data off")
 	}
-	var hosts []string
-	for _, h := range st.Hosts {
-		hosts = append(hosts, h.String())
-	}
-	fmt.Println("hosts:", or(strings.Join(hosts, "; "), "none"))
 	if st.Pool.Enforced {
 		fmt.Printf("team pool: %.1f%% used %s (team_pct %g%% of the weekly window, pacing %s); every percent below is of the pool\n", st.Pool.Of(st.Pool.Used), st.Pool.Period, st.Pool.TeamPct, st.Pool.Pacing)
 		if f := st.Pool.FreeText(); f != "" {

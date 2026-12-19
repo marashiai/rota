@@ -15,7 +15,7 @@ import (
 func chatTeam(t *testing.T) (string, *Team) {
 	t.Helper()
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntick_minutes: 60\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntick_minutes: 60\n")
 	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\nrun_minutes: 45\n---\nqa tests\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nhours:\n---\ndev codes\n") // hours: any time, whatever the team's default
 	return root, open(t, root)
@@ -87,7 +87,7 @@ func TestTheHumanWritesTheTeamOrAnAgent(t *testing.T) {
 			t.Errorf("%q says something in the chat", who)
 		}
 	}
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nchat_model: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nchat_model: off\n")
 	off := open(t, root)
 	if _, err := off.ChatSend("hello?", wake); err != nil || woken != 1 || !strings.Contains(lastChat(t, off).Text, "The Team is off") {
 		t.Fatalf("with no Team, the chat says so: %v %d", err, woken)
@@ -299,7 +299,7 @@ func TestTheTeamAnswersInItsSession(t *testing.T) {
 		os.Chmod(claude, 0o755)
 	}
 	answer(`"triage is working; the rest are idle."`)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nchat_model: haiku\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nchat_model: haiku\nclaude_bin: "+claude+"\n")
 	team = open(t, root)
 	team.ChatSend("What is everyone doing?", nil)
 	done := make(chan struct{})
@@ -910,7 +910,7 @@ func TestANewBriefBeginsANewSession(t *testing.T) {
 		`echo '{"type":"system","subtype":"init","session_id":"team-1"}'`+"\n"+
 		`echo '{"type":"result","subtype":"success","is_error":false,"result":"Here.","num_turns":1,"session_id":"team-1","usage":{}}'`+"\n")
 	os.Chmod(claude, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nclaude_bin: "+claude+"\n")
 	ask := func(q string) string {
 		t.Helper()
 		team := open(t, root)
@@ -1455,7 +1455,7 @@ func chatCard(t *testing.T, team *Team, id string) ChatChange {
 // A run the human asks for goes after the ones they asked for before, as the organizer starts them.
 func TestARunAskedForGoesAfterTheHumansEarlierOnes(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "first.md"), "---\nenabled: true\n---\nfirst\n")
 	write(t, filepath.Join(root, "agents", "second.md"), "---\nenabled: true\n---\nsecond\n")
 	team := open(t, root)
@@ -1599,18 +1599,16 @@ func TestWhatHoldsTheTeamHoldsEachAgent(t *testing.T) {
 		}
 	}
 	empty := t.TempDir()
-	write(t, filepath.Join(empty, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(empty, "rota.conf"), "usage: off\n")
 	if b, _ := json.Marshal(open(t, empty).ChatPresence(time.Now())); string(b) != "[]" {
 		t.Errorf("no agent: %s", b)
 	}
 }
 
 // rota's line as the human writes an agent that is not here to answer now says when it answers,
-// in its chat: its next shift, first thing, once it is on again or resumed; one that runs on
-// another machine, as its shift there ends.
+// in its chat: its next shift, first thing, once it is on again or resumed.
 func TestRotaSaysWhenAnAgentAnswers(t *testing.T) {
 	root, _ := chatTeam(t)
-	write(t, filepath.Join(root, "agents", "ops.md"), "---\nenabled: true\nhost: mini\n---\nops runs\n")
 	write(t, filepath.Join(root, "agents", "old.md"), "---\nenabled: false\n---\nold\n")
 	team := open(t, root)
 	team.setPaused("qa", true)
@@ -1618,17 +1616,9 @@ func TestRotaSaysWhenAnAgentAnswers(t *testing.T) {
 		{"dev", "dev is not at work now: its next shift answers you here, first thing."},
 		{"qa", "qa is paused: once you resume it, its next shift answers you here, first thing."},
 		{"old", "old is off: once it is on again, its next shift answers you here, first thing."},
-		{"ops", "ops is not at work now: its next shift, away from the chat, answers you here as it ends."},
 	} {
 		if got := team.awayText(team.Agent(c.agent)); got != c.says {
 			t.Errorf("%s: %q, want %q", c.agent, got, c.says)
 		}
-	}
-	atWork(t, team, "ops") // at work on another machine
-	if m, err := team.ChatSendTo("ops", "how far are you?", nil); err != nil || lastChat(t, team).ID == m.ID || lastChat(t, team).Text != "ops is at work on another machine, away from the chat: it gets your words after the step it is on, and answers you here as that shift ends." {
-		t.Fatalf("at work elsewhere: %+v %v", lastChat(t, team), err)
-	}
-	if _, err := os.Stat(filepath.Join(team.askedDir(), "ops")); err == nil || !strings.Contains(inboxText(team, "ops"), "in the team chat: how far are you?") {
-		t.Fatal("its shift there gets it, and asks for none")
 	}
 }

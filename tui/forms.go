@@ -168,7 +168,7 @@ func (c *console) change(r row, write func(row, string)) {
 		if r.set {
 			labels[0] = "default"
 		}
-		for _, o := range c.t.Options(*f) {
+		for _, o := range f.Options() {
 			if o != "" && !contains(values, o) {
 				values, labels = append(values, o), append(labels, o)
 			}

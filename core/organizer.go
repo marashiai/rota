@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -21,8 +19,7 @@ import (
 // Organize is rota start, the whole scheduler: one foreground process. Every look it
 // rereads the team folder, starts the shift of whoever is due, and writes its snapshot for
 // the front ends; then it waits for the next tick, the next due time or a request to run
-// now. Hosts join it over the network. When ctx ends, the running shift is stopped, here or
-// on its host, with everything it started.
+// now. When ctx ends, the running shift is stopped, with everything it started.
 func Organize(ctx context.Context, root, conf string) error {
 	t, err := Open(root, conf)
 	if err != nil {
@@ -57,10 +54,8 @@ func Organize(ctx context.Context, root, conf string) error {
 	}
 	o.self = self
 	go o.watch(ctx)
-	o.hub = newHub(t.Config)
-	go o.followListen(ctx, root, conf) // hosts join where the settings say, as they change
-	go o.watchRepos(ctx, root, conf)   // the agents' triggers on GitHub
-	go o.autoUpdate(ctx, root, conf)   // a new release of rota, installed in the app's place
+	go o.watchRepos(ctx, root, conf) // the agents' triggers on GitHub
+	go o.autoUpdate(ctx, root, conf) // a new release of rota, installed in the app's place
 	kicked, warned := false, ""
 	for {
 		o.updateSelf(ctx, self)    // between shifts: a new rota takes this process's place
@@ -230,19 +225,8 @@ func modTime(path string) time.Time {
 // old, tells whether a shift is due; only then is Claude asked for a fresh one.
 func (o *organizer) look(ctx context.Context, t *Team, only, statusOnly bool) {
 	t.openWork() // GitHub's list stays fresh, so the human hears of agents' answers with nothing open
-	var hosts []HostState
-	if o.hub != nil {
-		var users []string
-		for _, a := range t.Agents {
-			if a.Enabled && a.GhUser != "" && !contains(users, a.GhUser) {
-				users = append(users, a.GhUser)
-			}
-		}
-		o.hub.setNeeds(users)
-		hosts = o.hub.hosts()
-	}
 	u := t.lastUsage()
-	s := t.schedule(time.Now(), u, hosts)
+	s := t.schedule(time.Now(), u)
 	s.only = only
 	var err error
 	// asked only when a shift is due, when Claude's week has reset since (the budget week moves),
@@ -254,11 +238,10 @@ func (o *organizer) look(ctx context.Context, t *Team, only, statusOnly bool) {
 		} else {
 			u = fresh
 		}
-		s = t.schedule(time.Now(), u, hosts) // a failed reading keeps the last one for the status
+		s = t.schedule(time.Now(), u) // a failed reading keeps the last one for the status
 		s.only = only
 	}
 	st := t.status(s)
-	st.Listen = o.addr()
 	if err != nil {
 		st.UsageError = err.Error()
 	}
@@ -276,7 +259,7 @@ func (o *organizer) look(ctx context.Context, t *Team, only, statusOnly bool) {
 	defer cancel(nil)
 	o.setCancel(cancel)
 	defer o.setCancel(nil)
-	if err := t.shift(sctx, s, a, u, o.hub, &o.monitor, false); err != nil && ctx.Err() == nil {
+	if err := t.shift(sctx, s, a, u, &o.monitor, false); err != nil && ctx.Err() == nil {
 		logf("rota: %v", err)
 	}
 }
@@ -301,72 +284,10 @@ func askedText(c *Config) string {
 type organizer struct {
 	*Config
 	monitor
-	self     *selfWatch // a newly installed rota, which takes this one's place
-	hub      *hub
+	self     *selfWatch     // a newly installed rota, which takes this one's place
 	wake     chan time.Time // a request to run now, with the time it was made
 	labeled  string         // the team labels last made right on GitHub (labelsKey)
 	labeling bool
-}
-
-func (o *organizer) addr() string {
-	if o.hub == nil {
-		return ""
-	}
-	return o.hub.address()
-}
-
-// followListen keeps the hosts' listener where listen and listen_port say, from the organizer's
-// start and within seconds of a change: hosts that joined stay joined, as their connections
-// outlive the listener. One that cannot bind is tried again every minute.
-func (o *organizer) followListen(ctx context.Context, root, conf string) {
-	var ln net.Listener
-	at, edited, failed, first := "", time.Time{}, time.Time{}, true
-	for {
-		m := modTime(o.Path(o.File))
-		retry := ln == nil && !failed.IsZero() && time.Since(failed) > time.Minute
-		if first || retry || !m.Equal(edited) {
-			c, err := LoadConfig(root, conf)
-			if err == nil && modTime(o.Path(o.File)).Equal(m) { // a file that cannot be read, or changed while it was, changes nothing yet
-				edited = m
-				if want := strings.ToLower(strings.TrimSpace(c.Listen)) + " " + strconv.Itoa(c.ListenPort); first || retry || want != at {
-					ln, failed = o.relisten(ctx, ln, c, first), time.Time{}
-					if ln == nil && !strings.EqualFold(c.Listen, "off") {
-						failed = time.Now()
-					}
-					at, first = want, false
-				}
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return // serve closes the listener
-		case <-time.After(waitSlice):
-		}
-	}
-}
-
-// relisten closes the hosts' listener, if there is one, and listens as c says: nil when listen is
-// off, or the address cannot be bound.
-func (o *organizer) relisten(ctx context.Context, ln net.Listener, c *Config, first bool) net.Listener {
-	if ln != nil {
-		ln.Close()
-	}
-	if strings.EqualFold(c.Listen, "off") {
-		o.hub.setAddr("")
-		if !first {
-			logf("hosts can no longer join: listen is off")
-		}
-		return nil
-	}
-	l, err := o.hub.listenOn(c.Listen, c.ListenPort)
-	if err != nil {
-		o.hub.setAddr("")
-		logf("warn: hosts cannot join: %v", err)
-		return nil
-	}
-	go o.hub.serve(ctx, l)
-	logf("organizer listening on %s; a host joins with: rota join <this machine> <code>, code from: rota pair", o.hub.address())
-	return l
 }
 
 // settingsStamp changes when a setting does: rota.conf, or an agent's file.
@@ -418,9 +339,9 @@ func (m *monitor) write() {
 	os.WriteFile(m.Path(stateFile), b, 0o644)
 }
 
-func (m *monitor) shiftStarted(agent, host string) {
+func (m *monitor) shiftStarted(agent string) {
 	m.mu.Lock()
-	m.running = &Running{Agent: agent, Host: host, Since: time.Now()}
+	m.running = &Running{Agent: agent, Since: time.Now()}
 	m.lastShift[agent] = time.Now()
 	m.mu.Unlock()
 	m.write()

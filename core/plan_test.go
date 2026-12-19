@@ -15,7 +15,7 @@ import (
 // role reads as {plan}.
 func TestThePlanOrdersTheOpenIssues(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "planner.md"), "---\nenabled: true\nrepos: o/app, o/api\n---\nplan\n")
 	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\nrepos: o/app, o/api\n---\nWork from {plan}\n")
 	team := open(t, root)
@@ -75,7 +75,7 @@ func TestThePlanOrdersTheOpenIssues(t *testing.T) {
 	if !strings.Contains(text, "in the order planner gave at") || !strings.Contains(text, "\n1. o/api#7 «slow login»: every user waits 9 s to sign in\n2. o/app#1 «old crash»: crashes for one user a day") {
 		t.Fatalf("a role reads the plan in order, each with its title and why:\n%s", text)
 	}
-	job, _, _, err := team.brief(team.Agent("developer"), team.schedule(time.Now(), nil, nil))
+	job, _, _, err := team.brief(team.Agent("developer"), team.schedule(time.Now(), nil))
 	if err != nil || !strings.Contains(strings.Join(job.Args, " "), "Work from the open issues in the order planner gave") {
 		t.Fatalf("the developer's role reads the plan as {plan}: %v %v", err, job.Args)
 	}
@@ -96,7 +96,7 @@ func TestThePlanOrdersTheOpenIssues(t *testing.T) {
 // in the labels setting's order, so its priority comes first, and by priority goes by it.
 func TestThePlanSaysWhyItLeavesAnIssueOut(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nlabels: priority:high B60205 Fix first; priority:low C2E0C6 Fix last\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: priority:high B60205 Fix first; priority:low C2E0C6 Fix last\n")
 	write(t, filepath.Join(root, "agents", "planner.md"), "---\nenabled: true\nrepos: o/app, o/api\n---\nplan\n")
 	team := open(t, root)
 	day := func(d int) time.Time { return time.Date(2026, 11, d, 9, 0, 0, 0, time.UTC) }
@@ -154,7 +154,7 @@ func TestThePlanSaysWhyItLeavesAnIssueOut(t *testing.T) {
 // hold each other back forever.
 func TestAnAgentWaitsForTheOneItWaitsFor(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nweb: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nweb: off\n")
 	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\npriority: 1\nuntil_done: true\nhours: any\nwait_for: planner\nafter: planner\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "planner.md"), "---\nenabled: true\npriority: 5\nevery: 1d\nhours: any\n---\nplan\n")
 	write(t, filepath.Join(root, "agents", "ping.md"), "---\nenabled: true\nevery: 1d\nhours: any\nwait_for: pong\n---\nping\n")
@@ -191,7 +191,7 @@ func TestAnAgentWaitsForTheOneItWaitsFor(t *testing.T) {
 		t.Fatalf("a planner outside its hours holds nothing back: %q", agentState(st, "developer").State)
 	}
 	write(t, filepath.Join(root, "agents", "planner.md"), "---\nenabled: true\npriority: 5\nevery: 1d\nhours: any\n---\nplan\n")
-	s := open(t, root).schedule(at(now), nil, nil)
+	s := open(t, root).schedule(at(now), nil)
 	if s.only = true; s.waitsFor(s.Agent("developer")) != "" {
 		t.Fatal("paused, the planner the human did not ask for starts nothing, so holds nothing back")
 	}
@@ -232,7 +232,7 @@ func TestANewTagIsTold(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "planner.md"), "---\nenabled: true\nrepos: o/app\non: tag-created\n---\nplan\n")
 	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\nrepos: o/app\non: issue-opened\n---\ndev\n")
 	team := open(t, root)

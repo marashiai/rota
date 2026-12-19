@@ -39,21 +39,16 @@ const (
 	oldBrief     = "brief.md"    // a team's own brief, which rota read before it had rules.md: no longer read
 	logDir       = "logs"        // logs/<date>/<HHMM>-<agent>.jsonl: claude's event stream
 	stateFile    = ".state.json" // the organizer's snapshot
-	hostsFile    = "hosts.json"  // paired hosts: name, token hash, last seen
-	pairFile     = ".pair-code"
-	workerFile   = ".worker.json" // this machine's token when it is a host
 
-	journalDays     = 14    // days of journal listed in a shift's prompt
-	journalMaxChars = 20000 // journal text inlined for an agent on another host
-	journalHeader   = "## {time} {agent} on {host} | {pct} of the team pool | {turns} turns | {minutes} min | {status} | log {log}"
-	commitMessage   = "{agent}: shift {date} {time}"
-	PairMinutes     = 10 // how long a pairing code stays valid
-	usageRetries    = 3  // on HTTP 429 or 5xx: wait 5s, 15s, 45s
-	usageReuse      = 20 // seconds a usage reading is reused before a shift
-	holdMinutes     = 5  // how soon the organizer looks again while Claude's usage cannot be read
-	usageTokenEnv   = "CLAUDE_CODE_OAUTH_TOKEN"
-	usageCredFile   = "~/.claude/.credentials.json"
-	usageKeychain   = "Claude Code-credentials" // macOS
+	journalDays   = 14 // days of journal listed in a shift's prompt
+	journalHeader = "## {time} {agent} | {pct} of the team pool | {turns} turns | {minutes} min | {status} | log {log}"
+	commitMessage = "{agent}: shift {date} {time}"
+	usageRetries  = 3  // on HTTP 429 or 5xx: wait 5s, 15s, 45s
+	usageReuse    = 20 // seconds a usage reading is reused before a shift
+	holdMinutes   = 5  // how soon the organizer looks again while Claude's usage cannot be read
+	usageTokenEnv = "CLAUDE_CODE_OAUTH_TOKEN"
+	usageCredFile = "~/.claude/.credentials.json"
+	usageKeychain = "Claude Code-credentials" // macOS
 )
 
 // Timeouts and addresses that tests shorten or replace.

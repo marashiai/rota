@@ -48,7 +48,7 @@ func team(t *testing.T) string {
 		`echo '{"type":"user","message":{"content":[{"type":"tool_result","content":"# hello"}]}}'`+"\n"+
 		`echo '{"type":"result","subtype":"success","is_error":false,"result":"## Summary\ndone","num_turns":1,"session_id":"sess-42","usage":{}}'`+"\n")
 	os.Chmod(stub, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: tester\ncommit: false\nsync_repos: false\nweb: off\nclaude_bin: "+stub+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nowner: tester\ncommit: false\nsync_repos: false\nweb: off\nclaude_bin: "+stub+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	return root
 }
@@ -69,7 +69,7 @@ func TestTheCommands(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"run", "alpha"}, "alpha: ok on local"},
+		{[]string{"run", "alpha"}, "alpha: ok, "},
 		{[]string{"status"}, "NEXT RUN"},
 		{[]string{"status"}, "DISK"},
 		{[]string{"config"}, "team_pct:"},
@@ -119,7 +119,7 @@ func TestTheCommands(t *testing.T) {
 	out := captureStdout(t, func() {
 		command(context.Background(), []string{"run", "alpha"}, root, "rota.conf", time.Now(), true, false, "rota", false)
 	})
-	if !strings.Contains(out, "shift: alpha\nruns on: local") || strings.Contains(out, "budget") {
+	if !strings.Contains(out, "shift: alpha\ngh account:") || strings.Contains(out, "budget") {
 		t.Errorf("a dry run names the shift and has no budget:\n%s", out)
 	}
 }
@@ -200,7 +200,7 @@ func TestSetupWritesThisBuildsGuideAndSaysWhere(t *testing.T) {
 // has, and each agent it waits for or runs after is a blueprint too.
 func TestEveryBlueprintsAgentFileLoads(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	files, _ := filepath.Glob("setup/blueprints/*.md")
 	block := regexp.MustCompile("(?s)````markdown\n(.*?)\n````")
 	for _, f := range files {

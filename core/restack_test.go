@@ -98,7 +98,7 @@ func TestMergeRebasesThePullRequestsStackedOnIt(t *testing.T) {
 	g(w, "push", "-q", "origin", n+":refs/heads/main", "p", "c", "g", "x", "y", "z", "la", "cc")
 	_ = m0
 
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nclone_cmd: git clone -q "+root+"/{repo}.git {dir}\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nclone_cmd: git clone -q "+root+"/{repo}.git {dir}\n")
 	write(t, filepath.Join(root, "agents", "tri.md"), "---\nenabled: true\nrepos: o/r\n---\ntri\n")
 	gh := filepath.Join(root, "gh")
 	fakeGh(t, `exec python3 - "$@" <<'PY'

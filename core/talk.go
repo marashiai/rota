@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -23,9 +22,8 @@ import (
 // what waited reaches it.
 //
 // What the human writes an agent that is not at work here waits in its inbox, and its next shift
-// answers it in the chat, first thing: its brief has it, with what to do with it (chatWaits); a
-// shift on another machine answers it in its final message (chatAway). Words a shift ended before
-// it answered go back to the inbox for the next, once (chatAfterShift).
+// answers it in the chat, first thing: its brief has it, with what to do with it (chatWaits). Words
+// a shift ended before it answered go back to the inbox for the next, once (chatAfterShift).
 //
 // .talk/<agent>.json is the running shift's talk, under the agent's inbox lock: whether one goes
 // on, what the human wrote in it that rota listen has not brought yet, and what it brought, which
@@ -76,14 +74,6 @@ const talkBegins = "The human is talking to you in the team chat. Stop your work
 // agent was not at work, as talkBegins follows them as a talk begins: what to do with them, though
 // the brief says it too.
 const chatWaits = "The human wrote you in the team chat while you were not at work, and waits for your answer there: answer them first, before anything else, with rota say <answer>; for what they ask that takes longer, say there what you will do, do it, and tell them there once it is done."
-
-// chatAway follows the human's words from the chat as a shift on another machine gets them, where
-// rota say does not work.
-const chatAway = `The human wrote you in the team chat, and reads your answer there. rota say does not work on this machine: answer them with a line "@human say: <answer>" in your final message's last section, which the chat shows as your shift ends.`
-
-// chatSaid is an agent's answer in the team chat in its final message, on a machine where rota say
-// does not work: "@human say: <answer>".
-var chatSaid = regexp.MustCompile(`(?mi)^\s*(?:[-*]\s*)?@human\s+say:\s*(.+)$`)
 
 func (c *Config) talkFile(agent string) string {
 	return c.Path(filepath.Join(talkDir, agent+".json"))

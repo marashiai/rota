@@ -157,7 +157,7 @@ func TestTheHumanStopsTheTeam(t *testing.T) {
 		`echo '{"type":"system","subtype":"init","session_id":"team-1"}'`+"\n"+
 		`echo '{"type":"result","subtype":"success","is_error":false,"result":"All idle.","num_turns":1,"session_id":"team-1","usage":{}}'`+"\n")
 	os.Chmod(claude, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nchat_model: haiku\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nchat_model: haiku\nclaude_bin: "+claude+"\n")
 	team := open(t, root)
 	t.Setenv("ROTA_TEST_SLEEP", "5")
 	asked, _ := team.ChatSend("What is everyone doing?", nil)
@@ -220,7 +220,7 @@ while read -r line; do
 done
 `)
 	os.Chmod(claude, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+claude+"\n")
 	team := open(t, root)
 	notes := make(chan string, 4)
 	notes <- stopTurn
@@ -315,7 +315,7 @@ func TestTheHumanDeletesWhatTheyAskedTheTeam(t *testing.T) {
 		`echo '{"type":"system","subtype":"init","session_id":"team-1"}'`+"\n"+
 		`echo '{"type":"result","subtype":"success","is_error":false,"result":"All idle.","num_turns":1,"session_id":"team-1","usage":{}}'`+"\n")
 	os.Chmod(claude, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nchat_model: haiku\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nchat_model: haiku\nclaude_bin: "+claude+"\n")
 	team := open(t, root)
 	t.Setenv("ROTA_TEST_SLEEP", "5")
 	asked, _ := team.ChatSend("What is everyone doing?", nil)

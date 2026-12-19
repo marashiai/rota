@@ -1,9 +1,11 @@
-// Package core is rota without a face: the team folder, the schedule, shifts, hosts and
+// Package core is rota without a face: the team folder, the schedule, shifts and
 // Claude's usage. The command line, the console, the web pages and the menu bar are built
 // on it and on nothing else.
 package core
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -254,18 +256,6 @@ func (t *Team) Inboxes() []string {
 		}
 	}
 	return names
-}
-
-// Options are the values an editor offers for a setting: its choices or suggestions, and
-// for a host the names of the hosts that have joined.
-func (t *Team) Options(f Field) []string {
-	out := f.Options()
-	if strings.TrimPrefix(f.Key, "default_") == "host" {
-		for _, h := range knownHosts(t.Config) {
-			out = append(out, h.Name)
-		}
-	}
-	return out
 }
 
 // JournalDays are the journal's files, newest first.
@@ -598,7 +588,7 @@ func (t *Team) CancelShift(agent string) error {
 
 // Stamp changes whenever what the pages show may have changed: the organizer's snapshot or
 // its process, a transcript, the journal, a report, a question, a note, spend.csv,
-// the paired hosts, an agent's file, the settings, what narrows the Reviews tab, a pause or a request to run; and every minute, for what the
+// an agent's file, the settings, what narrows the Reviews tab, a pause or a request to run; and every minute, for what the
 // clock changes (an agent coming due). The pages update in place when it does.
 func (c *Config) Stamp() string {
 	h := fnv.New64a()
@@ -608,7 +598,7 @@ func (c *Config) Stamp() string {
 		}
 	}
 	add(c.Path(c.File))
-	for _, f := range []string{stateFile, spendFile, hostsFile, ".paused", ".run-now", logDir, openFile, queueFile, planFile, seenFile, mailFile, filterFile(ReviewsTab), filterFile(IssuesTab), steerDir, talkDir, chatFile, ".chat-busy"} {
+	for _, f := range []string{stateFile, spendFile, ".paused", ".run-now", logDir, openFile, queueFile, planFile, seenFile, mailFile, filterFile(ReviewsTab), filterFile(IssuesTab), steerDir, talkDir, chatFile, ".chat-busy"} {
 		add(c.Path(f))
 	}
 	for _, dir := range []string{journalDir, reportsDir, questionsDir, inboxDir, agentsDir, sentDir} {
@@ -692,6 +682,13 @@ func (c *Config) PagesURL(path string) string {
 func (c *Config) WebURL(path string) string { return "http://" + c.WebAddr() + path }
 
 // ---- small helpers ----
+
+// randHex is n random bytes in hex, for an id no one guesses.
+func randHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
 
 func readFile(path string) string {
 	b, _ := os.ReadFile(path)

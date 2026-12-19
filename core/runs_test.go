@@ -12,7 +12,7 @@ import (
 // journal, and its transcript while it is kept.
 func TestAnAgentsRunsSayWhatTheySaid(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ntimezone: Europe/Amsterdam\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ntimezone: Europe/Amsterdam\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\n---\nqa\n")
 	write(t, filepath.Join(root, spendFile), "time,agent,turns,seconds,session,status,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,weekly_pct_used,weekly_pct_after,session_pct_after,retry,reason\n"+

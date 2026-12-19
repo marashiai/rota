@@ -106,7 +106,7 @@ exact token counts Claude reports. Journal, inbox and spend are committed and pu
 ~/.rota/
   rota.conf          every setting: init writes each one with what it does, at its default
   rules.md            the team's rules, which every shift's brief has; yours: init writes the starter ones
-  agents/<name>.md    front matter = schedule, share, repos, tools, model, effort, host; body = role (system prompt)
+  agents/<name>.md    front matter = schedule, share, repos, tools, model, effort; body = role (system prompt)
   secrets/<name>.env  KEY=VALUE put in that agent's environment; common.env for all
   secrets/<name>/<repo>.env  that agent's local setup for a repository: put into its checkout as .env
                       before each shift, {work} replaced by its work folder on that machine
@@ -233,34 +233,6 @@ Narrowed, none is indented, and one that waits says for what. The page updates a
 narrows the list stays until you change it: on another tab and back, on another device, after a restart,
 and in the console alike (`.review-filter.json`).
 
-## Hosts: running agents on other machines
-
-The organizer (`rota start`) stays on one machine. Any other machine on your tailnet can join it and
-run shifts for it:
-
-```
-on the organizer:   rota pair                      # prints a one-time code, valid 10 minutes
-on the host:        rota join <organizer> <code>   # organizer = its Tailscale name or address
-                    rota join <organizer>          # afterwards: the saved token is enough
-```
-
-When a host joins, the organizer tells it which gh logins the agents need; the host checks those, and
-whether its `claude` is logged in on the same account as the organizer, and reports back. `rota status`
-shows `linux1 online, ready` or `linux1 online, missing gh team-bot`, and an agent is held with that
-reason rather than failing a shift on a host that lacks something. Then give an agent `host: linux1` (that host), `host: any` (whichever joined host is free) or nothing
-(the organizer itself). An agent whose host is offline simply waits; its memory, repos and secrets
-stay on that host and are never copied elsewhere. With no host joined everything runs locally.
-
-Security, by construction rather than configuration: the organizer listens on its Tailscale address
-only; hosts open no port and make one outbound connection; a host pairs once with a code and keeps a
-random token (mode 600), of which the organizer stores only the hash; the connection is the lifeline,
-so when `rota start` is closed or the network drops, the host kills the shift it is running, children
-included, and the organizer records it as stopped or lost.
-
-A host needs the same command (`GOOS=linux GOARCH=amd64 go build -o rota .`, then copy), `rota init`
-for its own `~/.rota`, Claude Code and `gh` logged in, and its own secrets. Its `rota.conf` only needs
-the keys that differ (`claude_bin`, `worker_name`). Run `rota join` inside rex, tmux or screen.
-
 ## Set up the team machine
 
 1. Install Go, git, `gh`, Tailscale and Claude Code; log `gh` and `claude` in, and install any Claude
@@ -285,7 +257,7 @@ not to run full builds or browser tests on this machine.
 The core is a standalone package; everything you see is a thin layer over it.
 
 ```
-core/    the team: settings, the schedule and the pool, shifts, hosts, the organizer, events, init
+core/    the team: settings, the schedule and the pool, shifts, the organizer, events, init
          (core/templates holds the starter files)
 tui/     the console          web/   the pages          tray/   the menu bar (macOS)
 md/      markdown, parsed once for the console and the pages
@@ -298,9 +270,7 @@ editor in the pages and the tray all read those declarations, so a new setting s
 
 ## Tests
 
-`go test ./...` runs behavior tests against a fake `claude`: pairing and rejection, a shift running on a
-joined host, the host killing its shift when the organizer closes or the connection drops, the daily pool
-holding an agent at its fair share, higher priority first, and stopping a shift when it runs out, retries
+`go test ./...` runs behavior tests against a fake `claude`: the daily pool holding an agent at its fair share, higher priority first, and stopping a shift when it runs out, retries
 and their triage, hours, run now; every page of the console and the web, their edits, and the palettes'
 contrast.
 
@@ -312,8 +282,6 @@ rota setup          write this build's setup guide and blueprints to ~/Library/C
                      ~/.cache/rota/setup) and say where: Claude Code follows it to set up a team
 rota init           create the team folder from the built-in templates
 rota start          organizer: run shifts every tick_minutes until the process is closed
-rota pair           print a one-time code for a host to join
-rota join <organizer> [code]   this machine runs shifts for the organizer
 rota run            run one shift now: the next eligible agent
 rota run <agent>    run that agent (-force ignores enabled, cooldown, hours and the team pool)
 rota enable <agent...>   turn agents on; rota disable <agent...> turns them off (edits agents/<name>.md)
@@ -341,7 +309,7 @@ in the terminal, with or without the organizer running, with these pages:
 
 1. **Reports**: your report of each day, today's first; the console opens here.
 2. **Status**: the organizer, Claude's 5-hour and weekly windows as bars, the team
-   pool, hosts, the agents' questions for you, each agent's state, next and last run, share and model,
+   pool, the agents' questions for you, each agent's state, next and last run, share and model,
    and below it the running shift's tool calls as they happen, or the latest shifts.
 3. **Reviews**: the team's open pull requests in the order to review them, each under what it waits
    for (see `rota review-order`); Enter or `v` reviews one in gloss, the whole change and commit by commit (see
@@ -384,7 +352,7 @@ from the keyboard. For a screen reader, `rota status | cat` prints the plain tex
 ## Settings
 
 rota.conf holds only what someone running a team would change: the pool, the schedule, retries,
-hosts, the pages, the menu bar, git, logs and the team's agent defaults. The team folder's layout,
+the pages, the menu bar, git, logs and the team's agent defaults. The team folder's layout,
 timeouts and record formats are fixed. A setting that does not exist is ignored with a warning that
 names the one you probably meant (`default_hourz` → `default_hours`, `hours` in rota.conf →
 `default_hours`). A wrong value is an error; a running organizer reports it and tries again at its next
@@ -536,8 +504,7 @@ alike. It is where you use rota:
   in your mail, so one question reaches you once. A shift that answered you there may still tell you
   there, later, that what it said it would do is done. Offline, when it is not its turn, your words wait for its next shift, which answers them first
   thing: they ask for that shift, as a message does, the chat says so, and it shows the agent typing as
-  that shift begins. One at work on another machine, away from the chat, gets them after its current
-  step and answers as its shift there ends (a line `@human say: <answer>` in its final message). Words a
+  that shift begins. Words a
   shift ended before it answered go to its next shift, once, and the chat says so. The chat shows each
   agent online, talking with you, or offline under its header, and why and until when it is offline; as
   you write `@` and a name it says which, and where your words go. An agent's page says it too, with
@@ -590,8 +557,8 @@ to the folder and the message you left, also once the browser has stopped keepin
 it again. `j` and `k` move within a step, and a message's back arrow is the browser's back.
 
 A setting you change applies within seconds, whether in the pages, the console or a file: the organizer
-looks again within two seconds of a change to `rota.conf` or an agent's file, and the pages and the hosts'
-listener move when `web`, `web_port`, `listen` or `listen_port` change, without a restart.
+looks again within two seconds of a change to `rota.conf` or an agent's file, and the pages move when
+`web` or `web_port` change, without a restart.
 
 Each page has an address (`/#team`, `/#agent:dev`, `/#run:<date>/<time>-<agent>`, `/#settings`,
 `/#shares`), and the addresses of the pages before the app lead there. The reports an agent keeps for you
@@ -689,7 +656,7 @@ paused. Its submenu says why it waits, its share of the budget and its last run,
 run, Leave a note…, its model and effort, Paused, Enabled and its work folder. Then the inbox, the team
 and today's report; Pause or Resume team, Run next shift now, and Stop current shift while one runs, or
 Start organizer while it is off; and under More, Stop organizer, the team folder, the terminal command,
-Claude's usage and the hosts. Last, which rota this is ("rota v0.1.43"), Check for updates, and Quit rota.
+and Claude's usage. Last, which rota this is ("rota v0.1.43"), Check for updates, and Quit rota.
 Check for updates looks for rota's latest release and, when it is newer, installs it as the organizer
 does once a day (see [Install as an app](#install-as-an-app-macos)); the version line says how it goes, a
 failure is also a notification, and the menu and the organizer then restart with the new rota. A rota
@@ -703,8 +670,8 @@ It needs the Xcode command line tools to build (cgo) and no Apple developer acco
 ## Watching a shift
 
 While a shift runs, `rota start` prints one line per tool call (`live_log: tools`), or also the agent's
-text (`all`), prefixed with the agent, and for a host with `host/agent`. The complete event stream of every
-shift is written to `logs/<date>/<time>-<agent>.jsonl` as it happens (hosts forward theirs) and linked
+text (`all`), prefixed with the agent. The complete event stream of every
+shift is written to `logs/<date>/<time>-<agent>.jsonl` as it happens and linked
 from the journal entry. `rota log <agent>` prints the latest shift as a transcript, `rota attach <agent>`
 follows the running one.
 
@@ -723,8 +690,7 @@ new as a message, and Claude echoes the message once it enters the conversation.
 read: it leaves the inbox, the journal entry quotes it under "Read while it ran", and the transcript shows
 it. A note the shift never took, because it was just finishing, stays for the next shift and wakes an
 until-done agent, or any agent when it is yours. Otherwise a note waits for the agent's next shift, and a
-note from you wakes the agent for it, a scheduled one before its interval is up. This works the same for a
-shift on a joined host.
+note from you wakes the agent for it, a scheduled one before its interval is up.
 
 Agents leave each other notes in their final message: `@qa: the tests are flaky`. A note about one pull
 request or issue names it, `@dev app-backend#72: not ready: no review`, and the organizer files
@@ -814,16 +780,15 @@ share, agree who runs one.
 Every external wait is bounded: a shift by rota's check every `run_minutes`, cloning and pulling by 10 minutes, measuring
 the work folder after a shift by 3 minutes (a shift being stopped is not measured), every
 short probe (the keychain, `gh`, `claude auth status`, git metadata, the login shell) by 10 seconds,
-the usage endpoint by a 15-second request timeout and a fixed number of retries, host connections by
-read, write and hello deadlines, a shift on a host by its timeout plus a grace, and page requests by
+the usage endpoint by a 15-second request timeout and a fixed number of retries, and page requests by
 server timeouts. Ticks follow the wall clock, so sleep does not stall them, and a heartbeat every 30
 seconds keeps the snapshot honest.
 
 ## When an agent runs
 
 `every` is an agent's interval: one run is due that long after its last run (`1h`, `20h`, `1d`, `7d`).
-A due agent that cannot run yet, because the organizer was off, the team was paused, the pool was
-used up or its host was offline, stays due and runs as soon as it can, once: the next due time is
+A due agent that cannot run yet, because the organizer was off, the team was paused, or the pool was
+used up, stays due and runs as soon as it can, once: the next due time is
 counted from the run that actually happened, so a missed hour never produces two runs. When several
 agents are due, the organizer runs them back to back instead of one per tick. The team pool still limits
 everything.
@@ -849,9 +814,9 @@ settings change that would make such an overlap is refused. With `days: fri`,
 shift after shift, as far as its share and the team pool allow.
 
 Only a shift that finishes ok, or that the organizer stopped because the pool ran out, is a run. Anything else, a killed or interrupted shift, a timeout, an error
-from claude, a lost host or a failed clone, is an attempt. The organizer then judges, from what the agent
+from claude or a failed clone, is an attempt. The organizer then judges, from what the agent
 was doing when it stopped, whether running the shift again would help: it asks `triage_model` (haiku, no
-tools) for a verdict. A transient failure (interrupted, crashed, network, host gone) is retried
+tools) for a verdict. A transient failure (interrupted, crashed, network) is retried
 after `retry_minutes`, doubling with every attempt (15, 30, 60 minutes), up to `max_attempts`. A failure
 that would only repeat (out of time or turns; going in circles; blocked by a login, permission or
 decision) is not retried: the series ends as one failed run that counts like any other, so the next regular
@@ -864,7 +829,7 @@ A shift that stops because the organizer stops (a restart, installing a new rota
 not lost and not counted as an attempt. Every shift's Claude session is kept in `.resume/<agent>.json`
 from its first event until it ends; when the organizer's stop ends it, the agent is asked to run at once
 (and again when the organizer starts), so that shift resumes the session where it stopped (`claude
---resume`), on the same host, in the checkouts as they were (they are not synced), with the notes that
+--resume`), in the checkouts as they were (they are not synced), with the notes that
 came since; it is checked as any shift, and still ends with a window it owns. It resumes even outside its
 `hours` up to `run_minutes` after it stopped, as the shift would still be running then had the organizer
 not stopped it: an update after its window does not cost it a day. Status says `ready to
@@ -961,8 +926,7 @@ when they step would take the whole step. So a shift is charged only its part of
 when it ends: its part of what Claude Code used on this machine between the two readings, read from Claude
 Code's transcripts in `~/.claude/projects`, each model's tokens weighted by its price (Opus 5.5 costs forty
 times Haiku 5.5). A Haiku shift that runs while you work in Opus is charged a sliver of the step. Use this
-machine cannot see, on claude.ai or on another machine, still lands in the shift's share, and so does all
-of a rise during a shift on another host. With
+machine cannot see, on claude.ai or on another machine, still lands in the shift's share. With
 `usage: off` (an API-key setup, say) nothing limits the agents. With usage on, no shift starts while
 Claude's usage cannot be read: the organizer is on hold and looks again every five minutes, and the
 console, the web pages, the menu bar and `rota status` say so and why, until Claude answers again or you

@@ -54,7 +54,7 @@ func ghLog(dir string) string {
 // assigned to no one or to a colleague, and keep it as open all the same.
 func TestATeamWorksOnlyOnWhatIsAssignedToItsOwner(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: Amin\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nowner: Amin\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	dir, _ := fakeGitHub(t)
 	answer(t, dir, "pr_list_-R_o/app", `[{"number":1,"title":"mine","headRefName":"amin/dev/1","assignees":[{"login":"amin"}]},
@@ -93,7 +93,7 @@ func TestATeamWorksOnlyOnWhatIsAssignedToItsOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	job, _, read, err := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil, nil))
+	job, _, read, err := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil))
 	if err != nil || len(read) != 2 || slices.ContainsFunc(read, func(n Note) bool { return n.Text == "rebase it" }) ||
 		!strings.Contains(job.Prompt, "1 note(s) about o/app#2, which are no longer assigned to Amin") || job.Owner != "Amin" || job.AnyWork ||
 		!strings.Contains(job.Prompt, "Work only on those: list them with --assignee Amin") || strings.Contains(job.Prompt, "{ownwork}") {
@@ -101,7 +101,7 @@ func TestATeamWorksOnlyOnWhatIsAssignedToItsOwner(t *testing.T) {
 	}
 	dev := *team.Agent("dev")
 	dev.AssignedOnly = false
-	job, _, read, err = team.brief(&dev, team.schedule(time.Now(), nil, nil))
+	job, _, read, err = team.brief(&dev, team.schedule(time.Now(), nil))
 	if err != nil || len(read) != 3 || strings.Contains(job.Prompt, "no longer assigned") || job.Owner != "Amin" || !job.AnyWork ||
 		!strings.Contains(job.Prompt, "You are not held to those: you may work on any issue, pull request and branch in your repositories") || strings.Contains(job.Prompt, "Work only on those") {
 		t.Fatalf("an agent whose assigned_only is off reads every note, and is told it may work on anyone's: %v %+v\n%s", err, read, job.Prompt)
@@ -111,7 +111,7 @@ func TestATeamWorksOnlyOnWhatIsAssignedToItsOwner(t *testing.T) {
 // The team merges only what is assigned to its owner; the human merges what they like.
 func TestMergeRefusesWhatIsNotTheOwners(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: amin\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nowner: amin\n")
 	write(t, filepath.Join(root, "agents", "tri.md"), "---\nenabled: true\nrepos: o/app\n---\ntri\n")
 	dir, _ := fakeGitHub(t)
 	answer(t, dir, "pr_view_7_-R_o/app", `{"number":7,"state":"OPEN","baseRefName":"main","headRefName":"bob/dev/7","headRefOid":"abc1234","assignees":[{"login":"bob"}]}`)
@@ -136,7 +136,7 @@ func TestMergeRefusesWhatIsNotTheOwners(t *testing.T) {
 // one whose pull request is the owner's; never one whose pull request was handed to a colleague.
 func TestAnAgentDeletesOnlyTheTeamsBranches(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: amin\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nowner: amin\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	dir, _ := fakeGitHub(t)
 	answer(t, dir, "pr_list_-R_o/app_--head", `[]`)
@@ -416,7 +416,7 @@ func TestTheGuardRefusesAPushToAColleaguesBranch(t *testing.T) {
 // The guard stands first on a shift's PATH, in front of the real tools.
 func TestTheGuardStandsInFrontOfTheTools(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	c := open(t, root).Config
 	bin := t.TempDir()
 	write(t, filepath.Join(bin, "gh"), "#!/bin/sh\n")
@@ -444,7 +444,7 @@ func TestTheGuardStandsInFrontOfTheTools(t *testing.T) {
 // GH_TOKEN stays, the review client reads notes as it too, and with no owner the team is its.
 func TestRotasOwnGhActsAsGhLogin(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ngh_login: alice\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ngh_login: alice\n")
 	log := filepath.Join(root, "gh.log")
 	fakeGh(t, `if [ "$1 $2 $3" = "auth token --user" ]; then [ "$4" = alice ] && echo tok-alice && exit 0; exit 1; fi
 echo "$1 $2 as ${GH_TOKEN:-none}" >> `+log+`; echo '[]'`)
@@ -469,7 +469,7 @@ echo "$1 $2 as ${GH_TOKEN:-none}" >> `+log+`; echo '[]'`)
 	}
 
 	// a gh_login gh is not logged in with is said, and gh is not run as another account
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ngh_login: bob\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ngh_login: bob\n")
 	team = open(t, root)
 	if err := team.gh(ctx, nil, "label", "list"); err == nil || !strings.Contains(err.Error(), "not logged in as bob") {
 		t.Errorf("gh as a login gh does not have: %v", err)

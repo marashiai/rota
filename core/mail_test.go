@@ -14,7 +14,7 @@ import (
 func mailTeam(t *testing.T) (string, *Team) {
 	t.Helper()
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nreview_label: rota:needs-review\n"+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nreview_label: rota:needs-review\n"+
 		"labels: high B60205 🔥 Fix first; low C2E0C6 Fix last; rota:needs-rollout F9D0C4 🚀 Needs a step by the human\n")
 	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\nrepos: o/shop-creator\n---\nwrites code\n")
 	write(t, filepath.Join(root, "agents", "triage.md"), "---\nenabled: true\nrepos: o/shop-creator, o/shop-backend\n---\norders reviews\n")
@@ -335,7 +335,7 @@ func TestANotesSubjectIsWhatTheHumanWrote(t *testing.T) {
 // is never written over: the human's marks stay until it can be read again.
 func TestTheMailOfANewTeamAndAnUnreadableOne(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\n")
 	m := open(t, root).Mail(time.Now())
 	if m.Members == nil || m.Repos == nil || len(m.Threads) != 0 {
 		t.Fatalf("a new team's mail: %+v", m)

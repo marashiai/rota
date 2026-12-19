@@ -147,7 +147,7 @@ func TestAnUpdateThatFailsLeavesTheAppAsItWas(t *testing.T) {
 	try("one update at a time", "another update of rota is being installed")
 	other.Close()
 
-	write(t, filepath.Join(team.Root, "rota.conf"), "usage: off\nlisten: off\nauto_update: false\n")
+	write(t, filepath.Join(team.Root, "rota.conf"), "usage: off\nauto_update: false\n")
 	if said, err := o.updateOnce(context.Background(), team.Root, team.File, bundle); said != "" || err != nil || versionOf(t, bundle) != "v0.1.40" {
 		t.Fatalf("with auto_update off, nothing is installed: %q %v", said, err)
 	}

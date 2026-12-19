@@ -50,7 +50,7 @@ printf '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'v
 		t.Fatal("what it left running was ended: a shift Claude's limit ends resumes, and needs it")
 	}
 	a := team.Agent("developer")
-	s := team.schedule(time.Now(), nil, nil)
+	s := team.schedule(time.Now(), nil)
 	r, text := team.outcome(context.Background(), context.Background(), a, res, s, nil)
 	if r.Status != "interrupted" || r.Session != "s-limit" || !strings.Contains(text, "resumes where it left off") || !strings.Contains(r.Reason, "usage limit") {
 		t.Fatalf("recorded as interrupted, to resume: %+v %q", r, text)
@@ -59,7 +59,7 @@ printf '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'v
 	if !until.Equal(res.Until) {
 		t.Fatalf("every shift waits for the reset: %v, want %v", until, res.Until)
 	}
-	s = team.schedule(time.Now(), nil, nil)
+	s = team.schedule(time.Now(), nil)
 	for _, name := range []string{"developer", "triage"} {
 		if ok, why := s.eligible(team.Agent(name)); ok || !strings.Contains(why, "usage limit is reached") {
 			t.Errorf("%s starts while the limit is reached: %v %q", name, ok, why)
@@ -68,7 +68,7 @@ printf '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'v
 	if at, _ := s.nextRun(team.Agent("triage")); !at.Equal(until) {
 		t.Errorf("the organizer looks again when it resets: %v, want %v", at, until)
 	}
-	if s = team.schedule(until.Add(time.Second), nil, nil); !s.limit.IsZero() {
+	if s = team.schedule(until.Add(time.Second), nil); !s.limit.IsZero() {
 		t.Error("the hold outlives the reset")
 	}
 	if p, _ := os.FindProcess(atoiOr(pid)); p != nil {

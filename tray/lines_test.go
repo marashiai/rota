@@ -75,7 +75,7 @@ func TestTheMenusFirstLinesSayWhatTheTeamDoes(t *testing.T) {
 		{Name: "stack", Enabled: true, NextRun: later}, {Name: "seo", Enabled: false, NextRun: now.Add(time.Minute)},
 		{Name: "triage", Enabled: true, NextRun: soon}, {Name: "qa", Enabled: true, Paused: true, NextRun: now.Add(2 * time.Minute)},
 	}}
-	working := &core.Status{Pid: 1, Running: &core.Running{Agent: "developer", Host: "local", Since: now.Add(-3 * time.Minute)}}
+	working := &core.Status{Pid: 1, Running: &core.Running{Agent: "developer", Since: now.Add(-3 * time.Minute)}}
 	for _, c := range []struct {
 		live    *core.Status
 		problem string

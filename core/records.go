@@ -107,24 +107,15 @@ func (r Run) PctText(c *Config) string {
 	return fmt.Sprintf("%.1f%%", c.OfPool(r.PctUsed))
 }
 
-// journalForPrompt lists the last journalDays of journal files, or inlines their text
-// (capped at journalMaxChars, newest first) for an agent that cannot read this machine.
-func journalForPrompt(c *Config, now time.Time, inline bool) string {
+// journalForPrompt lists the last journalDays of journal files.
+func journalForPrompt(c *Config, now time.Time) string {
 	cutoff := now.AddDate(0, 0, -journalDays).Format("2006-01-02")
 	var b strings.Builder
 	for _, f := range newestFirst(filepath.Join(c.Path(journalDir), "*.md")) {
 		if strings.TrimSuffix(filepath.Base(f), ".md") < cutoff {
 			continue
 		}
-		if !inline {
-			fmt.Fprintf(&b, "- %s\n", f)
-			continue
-		}
-		if b.Len() > journalMaxChars {
-			b.WriteString("\n(older entries omitted)\n")
-			break
-		}
-		fmt.Fprintf(&b, "\n--- %s ---\n%s\n", filepath.Base(f), readFile(f))
+		fmt.Fprintf(&b, "- %s\n", f)
 	}
 	return orNone(strings.TrimSpace(b.String()))
 }
@@ -156,8 +147,7 @@ func writeJournal(c *Config, header, text, inbox, during string, now time.Time) 
 // about one pull request or issue ("@name repo#n: message") under that one's heading, and
 // records the "@human: question" lines as questions for the human; "@human withdraw <id>"
 // withdraws one of the agent's questions that no longer needs an answer; "@human re <id>: <answer>"
-// answers the human's message in the mail, and "@human say: <answer>" their words in the team chat,
-// from a machine where rota say does not work. An agent may leave itself notes about a pull request
+// answers the human's message in the mail. An agent may leave itself notes about a pull request
 // or issue, to pick up when it next works on it. A note addressed to an until-done agent by another
 // is work for it, and wakes it: the triage's "not ready", say. It returns the notes it could not
 // deliver, and why.
@@ -171,14 +161,6 @@ func (t *Team) routeNotes(from, text string, now time.Time) []string {
 	for _, m := range replyLine.FindAllStringSubmatch(text, -1) { // its answer to the human's message
 		if err := t.ReplyTo(from, m[1], m[2]); err != nil {
 			undelivered = append(undelivered, fmt.Sprintf("@human re %s: %v", m[1], err))
-		}
-	}
-	invited := false                                             // a line after its answer goes on what the human began
-	for _, m := range chatSaid.FindAllStringSubmatch(text, -1) { // its answer in the team chat, from where rota say does not work
-		if err := t.chatSay(from, m[1], false, invited); err != nil {
-			undelivered = append(undelivered, fmt.Sprintf("@human say: %v", err))
-		} else {
-			invited = true
 		}
 	}
 	for _, m := range noteLine.FindAllStringSubmatch(text, -1) {

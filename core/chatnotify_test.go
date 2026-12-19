@@ -155,18 +155,14 @@ func TestTheChatHasANotificationSettingOfItsOwn(t *testing.T) {
 }
 
 // The chat is the human's to begin: an agent's words that answer nothing of theirs are refused,
-// from its shift here and from another machine, and it asks in the mail instead, so one question
-// reaches the human once. Once the human wrote it there, it answers them, and the shift that
+// and it asks in the mail instead, so one question reaches the human once. Once the human wrote it there, it answers them, and the shift that
 // answered them may tell them later what it said it would do, after the talk is over; its next
-// shift may not. A final message's lines after its answer go on it.
+// shift may not.
 func TestTheChatIsTheHumansToBegin(t *testing.T) {
 	team, _, _ := talkTeam(t)
 	before := len(team.Chat(400))
 	if err := team.ChatSay("qa", "The deploy fails its health check: shall I roll it back?", false); !errors.Is(err, errUninvited) || team.Talking("qa") || len(team.Chat(400)) != before {
 		t.Fatalf("words that answer nothing are refused, and say nothing: %v", err)
-	}
-	if undelivered := team.routeNotes("qa", "## Notes to teammates\n@human say: shall I roll it back?\n", time.Now()); len(undelivered) != 1 || !strings.Contains(undelivered[0], "rota ask") {
-		t.Fatalf("nor from another machine: %v", undelivered)
 	}
 	team.ChatSend("@qa is the deploy healthy?", nil)
 	if err := team.ChatSay("qa", "No: its health check fails. Shall I roll it back?", false); err != nil {
@@ -186,10 +182,6 @@ func TestTheChatIsTheHumansToBegin(t *testing.T) {
 	os.Remove(team.talkFile("qa")) // its next shift
 	if err := team.ChatSay("qa", "Anything else?", false); !errors.Is(err, errUninvited) {
 		t.Fatalf("its next shift begins nothing: %v", err)
-	}
-	team.ChatSend("@qa and the logs?", nil)
-	if undelivered := team.routeNotes("qa", "## Notes to teammates\n@human say: The logs are clean.\n@human say: The alert is off too.\n", time.Now()); len(undelivered) != 0 {
-		t.Fatalf("a final message's line after its answer goes on it: %v", undelivered)
 	}
 }
 
@@ -222,7 +214,7 @@ func TestTheChatKnowsWhatIsOnTheScreen(t *testing.T) {
 	write(t, claude, "#!/bin/bash\nread -r prompt\nprintf '%s\\n' \"$prompt\" > "+filepath.Join(root, "prompt")+"\n"+
 		`echo '{"type":"result","subtype":"success","is_error":false,"result":"It retries.","num_turns":1,"session_id":"team-1","usage":{}}'`+"\n")
 	os.Chmod(claude, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nchat_model: haiku\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nchat_model: haiku\nclaude_bin: "+claude+"\n")
 	team = open(t, root)
 	team.ChatSendAbout("", "is this ready?", "Issue o/app#7 «Login fails on Safari»", nil)
 	team.teamTurn()

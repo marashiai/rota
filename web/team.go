@@ -83,7 +83,7 @@ func (s *site) settingsJSON(w http.ResponseWriter, r *http.Request) {
 		Budget: h.Budget, Fill: h.Fill, Version: Version}
 	for _, f := range core.ConfigFields {
 		out.Fields = append(out.Fields, apiField{Key: f.Key, Label: or(f.Label, f.Key), Section: f.Section, Help: f.Help, Kind: f.Kind,
-			Options: t.Options(f), Free: len(f.Suggest) > 0, Value: set[f.Key], Effective: f.Get(t.Config)})
+			Options: f.Options(), Free: len(f.Suggest) > 0, Value: set[f.Key], Effective: f.Get(t.Config)})
 	}
 	for _, a := range t.Agents {
 		if _, own := t.AgentSettings(a.Name)["repos"]; own {
@@ -310,7 +310,7 @@ func (s *site) agentJSON(w http.ResponseWriter, r *http.Request) {
 	set := t.AgentSettings(name)
 	for _, f := range core.AgentFields {
 		page.Fields = append(page.Fields, apiField{Key: f.Key, Label: or(f.Label, f.Key), Section: f.Section, Help: f.Help, Kind: f.Kind,
-			Options: t.Options(f), Free: len(f.Suggest) > 0, Value: set[f.Key], Effective: f.Get(ag)})
+			Options: f.Options(), Free: len(f.Suggest) > 0, Value: set[f.Key], Effective: f.Get(ag)})
 	}
 	writeJSON(w, r, page)
 }

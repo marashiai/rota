@@ -48,7 +48,6 @@ type tray struct {
 	cancel     *systray.MenuItem // only while a shift runs
 	stop       *systray.MenuItem // under More, while the organizer runs
 	claude     *systray.MenuItem // under More: Claude's usage
-	hosts      *systray.MenuItem // under More: the hosts
 	version    *systray.MenuItem // which rota this is, and how its last check for updates went
 	updates    *systray.MenuItem // Check for updates, while this rota can update itself
 	updating   bool              // a check for updates, or the install of one, is under way
@@ -260,9 +259,8 @@ func (tr *tray) build() {
 		}
 	})
 	more.AddSeparator()
-	tr.claude, tr.hosts = more.AddSubMenuItem("", ""), more.AddSubMenuItem("", "")
+	tr.claude = more.AddSubMenuItem("", "")
 	tr.claude.Disable()
-	tr.hosts.Disable()
 	systray.AddSeparator()
 	tr.version = systray.AddMenuItem("rota "+core.Version, "")
 	tr.version.Disable()
@@ -338,7 +336,6 @@ func (tr *tray) refresh() {
 	show(tr.cancel, map[bool]string{true: "Stop current shift"}[live != nil && live.Running != nil])
 	tr.showUpdates(now)
 	tr.claude.SetTitle("Claude: not read while the organizer is off")
-	tr.hosts.SetTitle("Hosts: none")
 	why := map[string]string{}
 	if live != nil {
 		show(tr.pause, map[bool]string{true: "Resume team", false: "Pause team"}[live.Paused])
@@ -350,11 +347,6 @@ func (tr *tray) refresh() {
 		default:
 			tr.claude.SetTitle("Claude: usage data off")
 		}
-		var hosts []string
-		for _, h := range live.Hosts {
-			hosts = append(hosts, h.String())
-		}
-		tr.hosts.SetTitle("Hosts: " + or(strings.Join(hosts, " · "), "none"))
 		why = tr.t.WhyWaits(*live)
 	} else {
 		tr.pause.Hide()

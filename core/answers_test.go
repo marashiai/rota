@@ -49,7 +49,7 @@ func byAgent(text string, at time.Time) *review.Note {
 // GitHub says the pull request changed.
 func TestTheReviewsTabSaysWhoWaitsOnWhom(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nlabels: rota:needs-review 1D76DB 👀 Waits for the human\nreview_label: rota:needs-review\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: rota:needs-review 1D76DB 👀 Waits for the human\nreview_label: rota:needs-review\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	prs := filepath.Join(root, "prs.json")
 	fakeGh(t, `case "$1 $2" in "pr list") cat `+prs+`;; "pr view") echo '{"headRefName":"dev/1","labels":[]}';; *) echo '[]';; esac`)
@@ -137,7 +137,7 @@ func TestTheReviewsTabSaysWhoWaitsOnWhom(t *testing.T) {
 // review, is news to tell them.
 func TestOnlyNewAnswersAreTold(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	team := open(t, root)
 	t0 := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
 	threads := []*review.Thread{{Notes: []*review.Note{human("why?", t0), byAgent("because", t0.Add(time.Minute))}}}
@@ -246,7 +246,7 @@ func (f *fakeReviewer) Send(_ context.Context, rv *review.Review) (int, error) {
 // that failed; and once GitHub has it, a failure to tell the agent is a warning, not a failure.
 func TestTheMailApprovesAndNotesAsGlossDoes(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\ntools: Bash(rota merge *)\n---\ndev\n")
 	log := filepath.Join(root, "gh.log")
 	fakeGh(t, `echo "$*" >> `+log+`; case "$1 $2 $3" in "pr view 9") echo '{"headRefName":"someone/9","labels":[]}';; "pr view"*) echo '{"headRefName":"dev/1","labels":[]}';; *) echo '[]';; esac`)

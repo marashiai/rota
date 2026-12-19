@@ -15,7 +15,7 @@ import (
 )
 
 // A shift: the agent is briefed (its role, the journal, its inbox, its share of the pool),
-// claude runs in its work folder here or on a host until it finishes, its time is up, the
+// claude runs in its work folder until it finishes, its time is up, the
 // team pool runs out, the window it owns ends or someone stops it, and what it did is recorded.
 
 var (
@@ -53,7 +53,7 @@ func (t *Team) RunShift(ctx context.Context, name string, now time.Time, force, 
 			return fmt.Errorf("%s (%w)", heldText, err)
 		}
 	}
-	s := t.schedule(now, u, knownHosts(t.Config))
+	s := t.schedule(now, u)
 	a := s.pick()
 	if name != "" {
 		var err error
@@ -78,17 +78,14 @@ func (t *Team) RunShift(ctx context.Context, name string, now time.Time, force, 
 		if i := slices.Index(job.Args, "--append-system-prompt"); i >= 0 && i+1 < len(job.Args) {
 			role = job.Args[i+1]
 		}
-		fmt.Printf("runs on: %s\ngh account: %s\n%s %s\n--- prompt ---\n%s\n--- system prompt ---\n%s\n",
-			or(a.Host, "local"), orNone(a.GhUser), t.ClaudeBin, shellJoin(job.Args), job.Prompt, role)
+		fmt.Printf("gh account: %s\n%s %s\n--- prompt ---\n%s\n--- system prompt ---\n%s\n",
+			orNone(a.GhUser), t.ClaudeBin, shellJoin(job.Args), job.Prompt, role)
 		return nil
-	}
-	if a.Host != "" {
-		return fmt.Errorf("%s runs on host %s, which needs the organizer: rota start", a.Name, a.Host)
 	}
 	if t.WeekGuessed(u) {
 		fmt.Fprintln(os.Stderr, "warn: week_start is claude but no usage data; using Monday")
 	}
-	return t.shift(ctx, s, a, u, nil, nil, force)
+	return t.shift(ctx, s, a, u, nil, force)
 }
 
 // usageForShift reads Claude's windows before a shift; with usage on, no shift starts without them.
@@ -102,11 +99,7 @@ func (t *Team) usageForShift() (*Usage, error) {
 // brief is the job for the agent's shift: the claude command and the prompt, with the notes
 // it is briefed with.
 func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, error) {
-	remote := a.Host != ""
-	where, work := "local", t.Path(a.WorkDir)
-	if remote {
-		where, work = a.Host, "your current directory on host "+a.Host
-	}
+	work := t.Path(a.WorkDir)
 	owner, err := t.owner()
 	if err != nil {
 		return Job{}, nil, nil, err
@@ -117,11 +110,7 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 		inbox += "\n" + waitingText(held, owner) + "\n"
 	}
 	if len(chatIDs(notes)) > 0 { // the human's words from the chat wait for its answer there, first thing
-		how := chatWaits
-		if remote {
-			how = chatAway
-		}
-		inbox += "\n" + how + "\n"
+		inbox += "\n" + chatWaits + "\n"
 	}
 	rules, err := t.rulesText()
 	if err != nil {
@@ -132,11 +121,7 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 	}
 	var repos, others []string
 	for _, r := range a.Repos {
-		dir := filepath.Join(work, r[strings.LastIndex(r, "/")+1:])
-		if remote {
-			dir = "./" + r[strings.LastIndex(r, "/")+1:]
-		}
-		repos = append(repos, dir+" ("+r+")")
+		repos = append(repos, filepath.Join(work, r[strings.LastIndex(r, "/")+1:])+" ("+r+")")
 	}
 	for _, b := range t.Agents {
 		if b.Name != a.Name {
@@ -149,8 +134,8 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 	}
 	vars := map[string]string{
 		"{agent}": a.Name, "{date}": s.now.Format("2006-01-02"), "{time}": s.now.Format("15:04"),
-		"{root}": t.Root, "{work}": work, "{repos}": orNone(strings.Join(repos, ", ")), "{host}": where,
-		"{journal}": journalForPrompt(t.Config, s.now, remote), "{inbox}": orNone(inbox),
+		"{root}": t.Root, "{work}": work, "{repos}": orNone(strings.Join(repos, ", ")),
+		"{journal}": journalForPrompt(t.Config, s.now), "{inbox}": orNone(inbox),
 		"{agents}": orNone(strings.Join(others, ", ")), "{weekly}": s.shareText(a),
 		"{model}": orNone(a.Model), "{questions}": t.questionsFor(a.Name), "{shift}": shiftText(a.RunMinutes, ends),
 		"{pages}": t.PagesURL(""), "{labels}": t.labelsText(), "{disk}": t.diskText(a), "{plan}": t.planText(),
@@ -161,19 +146,17 @@ func (t *Team) brief(a *Agent, s *schedule) (Job, map[string]string, []Note, err
 	role := *a // the role links to the pages with {pages}
 	role.Role = expand(a.Role, vars)
 	job := Job{ID: randHex(8), Agent: a.Name, Repos: a.Repos, Args: claudeArgs(t.Config, &role),
-		Prompt: expand(DefaultBrief, vars), RunMinutes: a.RunMinutes, GhUser: a.GhUser, Owner: owner, AnyWork: !a.AssignedOnly, LiveLog: t.LiveLog}
-	if !remote {
-		job.WorkDir, job.EnvFile = a.WorkDir, a.EnvFile
-	}
+		Prompt: expand(DefaultBrief, vars), RunMinutes: a.RunMinutes, WorkDir: a.WorkDir, EnvFile: a.EnvFile,
+		GhUser: a.GhUser, Owner: owner, AnyWork: !a.AssignedOnly, LiveLog: t.LiveLog}
 	if r, ok := t.toResume(a.Name); ok {
 		job = resumeJob(job, r, inbox, ends)
 	}
 	return job, vars, notes, nil
 }
 
-// shift runs a's shift, here or on its host through h, and records it. Cancelling ctx stops
-// it wherever it runs; mon, when set, is the organizer's live record.
-func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, h *hub, mon *monitor, force bool) error {
+// shift runs a's shift and records it. Cancelling ctx stops it; mon, when set, is the
+// organizer's live record.
+func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, mon *monitor, force bool) error {
 	lock, err := os.OpenFile(t.Path(lockFile), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
@@ -202,32 +185,21 @@ func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, h *hu
 	}
 	t.answered(a.Name) // a request to run now is answered by this shift; one made from here on asks for the next
 	// the session to resume when the organizer's stop ends this shift: the interrupted one's, or
-	// this one's from its first event; on the host that has it
+	// this one's from its first event
 	keep, resuming := t.toResume(a.Name)
 	if !resuming {
 		keep = resumable{Began: s.now}
 	}
-	host := a.Host
-	if resuming && a.Host != "" && keep.Host != "" {
-		host = keep.Host
-	}
 	logPath, logFile := openLog(t.Config, a.Name, s.now)
-	where, label := vars["{host}"], a.Name
-	if a.Host != "" {
-		label = a.Host + "/" + a.Name
-	}
 	sessionKept := false
-	steer := &steering{t: t, agent: a.Name, talks: a.Host == "", read: ids(read)}
-	onLine := func(line string) { // every line claude prints, here or forwarded from the host
+	steer := &steering{t: t, agent: a.Name, read: ids(read)}
+	onLine := func(line string) { // every line claude prints
 		if logFile != nil {
 			logFile.WriteString(line + "\n")
 		}
 		if id := sessionOf(line); id != "" && !sessionKept {
 			sessionKept, keep.Session = true, id
 			t.messagesRead(read, time.Now()) // claude began with its brief: the human's messages in it are read
-			if a.Host != "" {
-				keep.Host = h.hostOf(job.ID)
-			}
 			if err := t.keepForResume(a.Name, keep); err != nil {
 				fmt.Fprintln(os.Stderr, "warn: this shift cannot resume if it is interrupted:", err)
 			}
@@ -243,13 +215,13 @@ func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, h *hu
 				mon.shiftLine(l)
 			}
 			if l := e.Summary(t.LiveLog); l != "" {
-				fmt.Printf("%s [%s] %s\n", time.Now().Format("15:04"), label, l)
+				fmt.Printf("%s [%s] %s\n", time.Now().Format("15:04"), a.Name, l)
 			}
 		}
 	}
 	started := false
 	if mon != nil {
-		mon.shiftStarted(a.Name, where)
+		mon.shiftStarted(a.Name)
 		defer func() { mon.shiftEnded(started) }()
 	}
 	sctx, stop := context.WithCancelCause(ctx)
@@ -266,9 +238,6 @@ func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, h *hu
 	// notes that arrive meanwhile go to the shift; the marker tells those who leave them
 	notes := make(chan string, 16)
 	send := func(text string) bool {
-		if a.Host != "" {
-			return h.note(job.ID, text)
-		}
 		select {
 		case notes <- text:
 			return true
@@ -279,12 +248,7 @@ func (t *Team) shift(ctx context.Context, s *schedule, a *Agent, u *Usage, h *hu
 	wctx, stopWatch := context.WithCancel(sctx)
 	steered := make(chan struct{})
 	go func() { steer.watch(wctx, send); close(steered) }()
-	var res Result
-	if a.Host != "" {
-		res = h.dispatch(sctx, host, job, onLine)
-	} else {
-		res = execShift(sctx, t.Config, job, onLine, notes)
-	}
+	res := execShift(sctx, t.Config, job, onLine, notes)
 	stopWatch()
 	<-steered                      // it sends nothing more
 	os.Remove(t.steerFile(a.Name)) // before record looks for notes that did not reach the shift
@@ -378,7 +342,7 @@ func (t *Team) outcome(ctx, sctx context.Context, a *Agent, res Result, s *sched
 			fmt.Fprintln(os.Stderr, "warn: the other shifts may meet Claude's usage limit too:", err)
 		}
 		logf("Claude's usage limit is reached: no shift starts until it resets at %s, and %s's resumes then", res.Until.Local().Format("Mon 15:04"), a.Name)
-	case res.Status == "lost" || res.Status == "busy" || res.Status == "failed":
+	case res.Status == "failed":
 		r.Status, text = res.Status, res.Output
 	case !haveResult:
 		r.Status, text = "no-json", fmt.Sprintf("claude gave no JSON result. Output:\n\n%s", tail(res.Output, 4000))
@@ -426,7 +390,7 @@ func (t *Team) record(ctx context.Context, a *Agent, r Run, res Result, text str
 			r.Reason = "The organizer stopped (an update, a restart, a logout); the shift resumes where it left off."
 		}
 	} else if !r.IsRun() {
-		attempts := t.schedule(r.Time, nil, nil).stat(a).Attempts
+		attempts := t.schedule(r.Time, nil).stat(a).Attempts
 		v := judge(ctx, t.Config, a, r, res, attempts+1)
 		r.Retry, r.Reason, advice = "no", v.Reason, v.Note
 		if v.Retry {
@@ -447,7 +411,7 @@ func (t *Team) record(ctx context.Context, a *Agent, r Run, res Result, text str
 	}
 	t.Runs = append(t.Runs, r)
 	if !r.IsRun() && !resumes { // say what happens next: a retry, or the series is over
-		s := t.schedule(r.Time, nil, nil)
+		s := t.schedule(r.Time, nil)
 		st := s.stat(a)
 		next := st.Last.Add(time.Duration(a.Every)).Format("Mon 15:04")
 		var note string
@@ -523,7 +487,7 @@ func (t *Team) record(ctx context.Context, a *Agent, r Run, res Result, text str
 	if t.Commit {
 		commit(t.Config, expand(commitMessage, vars))
 	}
-	fmt.Printf("%s: %s on %s, %s of the team pool, %d turns, %d min\n", a.Name, r.Status, vars["{host}"], r.PctText(t.Config), r.Turns, r.Seconds/60)
+	fmt.Printf("%s: %s, %s of the team pool, %d turns, %d min\n", a.Name, r.Status, r.PctText(t.Config), r.Turns, r.Seconds/60)
 	if lines, asks := forHuman(text), humanQuestions(text); r.Status == "ok" && (lines != "" || len(asks) > 0) {
 		if err := t.report(ctx, a.Name, lines, asks, ended); err != nil {
 			fmt.Fprintln(os.Stderr, "warn: the report:", err)
@@ -589,11 +553,7 @@ var originRepo = regexp.MustCompile(`^(?:https://github\.com/|ssh://git@github\.
 // its shift, so the shift cannot work on them: each folder of its work folder that is a clone as
 // rota makes them (named for the repository, its origin on one of the team's GitHub owners) of a
 // repository not in its repos. One that holds work found nowhere else is kept, and says why.
-// Only a shift on this machine is checked.
 func (t *Team) dropUnlisted(a *Agent) (dropped, kept []string) {
-	if a.Host != "" {
-		return nil, nil
-	}
 	owners, mine := map[string]bool{}, map[string]bool{}
 	for _, r := range append(t.teamRepos(), a.Repos...) {
 		if owner, _, ok := strings.Cut(r, "/"); ok {
@@ -663,11 +623,8 @@ func unsaved(c *Config, dir string) string {
 }
 
 // leftOver lists the agent's checkouts its shift did not leave clean: with uncommitted changes,
-// or on another branch than the default. Only a shift on this machine is checked.
+// or on another branch than the default.
 func (t *Team) leftOver(a *Agent) []string {
-	if a.Host != "" {
-		return nil
-	}
 	var out []string
 	for _, repo := range a.Repos {
 		dir := filepath.Join(t.Path(a.WorkDir), repo[strings.LastIndex(repo, "/")+1:])

@@ -199,7 +199,7 @@ func TestTheOrganizerTellsWhatClosesOrLosesALabel(t *testing.T) {
 // what was seen of it.
 func TestTheOrganizerWatchesTheTriggersRepositories(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\nevery: 1d\nrepos: o/app, o/web\non: pr-merged\n---\nd\n")
 	write(t, filepath.Join(root, "agents", "scout.md"), "---\nenabled: true\nevery: 1d\nrepos: o/other\n---\ns\n")
 	gh := filepath.Join(root, "gh")
@@ -250,7 +250,7 @@ PY`)
 // wake-up while paused is the human's Run now, and would start whoever is due.
 func TestATriggerDoesNotWakeAPausedTeam(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "triage.md"), "---\nenabled: true\nevery: 1d\nrepos: o/app\non: pr-approved\n---\nt\n")
 	team := open(t, root)
 	approved := []RepoEvent{{Kind: "pr-approved", Repo: "o/app", Number: 7, At: time.Now()}}

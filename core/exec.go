@@ -22,9 +22,8 @@ import (
 // synced first. Every child runs in a process group of its own, so stopping it stops
 // everything it started, and every wait on the outside world is bounded.
 
-// Job is one shift as handed to whoever executes it: the organizer itself for a
-// local agent, or a joined host. It carries everything the executor needs except
-// secrets, which stay on the executing machine.
+// Job is one shift as the organizer runs it: everything the shift needs but the agent's
+// secrets, which it reads from the team folder.
 type Job struct {
 	ID         string    `json:"id"`
 	Agent      string    `json:"agent"`
@@ -45,7 +44,7 @@ type Job struct {
 type Result struct {
 	ID      string    `json:"id"`
 	Output  string    `json:"output"`
-	Status  string    `json:"status"`            // done | failed | stopped | timeout | lost | busy
+	Status  string    `json:"status"`            // done | failed | stopped | timeout
 	Checked string    `json:"checked,omitempty"` // a timeout: why rota's check ended it
 	Limit   string    `json:"limit,omitempty"`   // limited: Claude's usage limit, as Claude said it (limit.go)
 	Until   time.Time `json:"until,omitzero"`    // limited: when it resets
@@ -61,7 +60,7 @@ type Result struct {
 func execShift(ctx context.Context, c *Config, job Job, onLine func(string), notes <-chan string) Result {
 	res := Result{ID: job.ID}
 	dir, envFile := job.WorkDir, job.EnvFile
-	if dir == "" { // a job from the organizer for this host: its own work folder and secrets
+	if dir == "" { // the agent's own work folder and secrets, unless the job names others
 		dir = filepath.Join(workDir, job.Agent)
 	}
 	if envFile == "" {
@@ -538,35 +537,6 @@ func loadEnv(c *Config, envFile string) ([]string, error) {
 	return env, nil
 }
 
-// capabilities reports what this machine can offer the organizer: which of the requested
-// gh logins exist here, and whether (and as whom) claude is logged in.
-func capabilities(c *Config, ghUsers []string) *Caps {
-	caps := &Caps{GhUsers: []string{}}
-	for _, u := range ghUsers {
-		if out, err := probe(c, "", os.Environ(), "gh", "auth", "token", "--user", u); err == nil && len(strings.TrimSpace(string(out))) > 0 {
-			caps.GhUsers = append(caps.GhUsers, u)
-		}
-	}
-	caps.ClaudeLoggedIn, caps.ClaudeEmail = claudeLogin(c)
-	return caps
-}
-
-// claudeLogin asks the claude CLI whether it is logged in, and as which account.
-func claudeLogin(c *Config) (bool, string) {
-	out, err := probe(c, "", os.Environ(), c.ClaudeBin, "auth", "status")
-	if err != nil {
-		return false, ""
-	}
-	var v struct {
-		LoggedIn bool   `json:"loggedIn"`
-		Email    string `json:"email"`
-	}
-	if json.Unmarshal(out, &v) != nil {
-		return false, ""
-	}
-	return v.LoggedIn, v.Email
-}
-
 // noMemory is env for a one-off claude call rota makes itself, such as a summary: it learns
 // nothing to keep, so Claude Code's auto memory is off and writes nothing under ~/.claude.
 func noMemory(env []string) []string {
@@ -601,7 +571,7 @@ func claudeArgs(c *Config, a *Agent) []string {
 // placeRepoEnv puts the agent's setup for a repository, secrets/<agent>/<name>.env, into its
 // checkout as .env, {work} replaced by the agent's work folder on this machine. A repository's
 // local setup (its own endpoints and data folder for a stack the agent runs) belongs to the
-// agent, not to the checkout: it moves with the agent to another machine.
+// agent, not to the checkout.
 func placeRepoEnv(c *Config, agent, work, repo string) error {
 	name := repo[strings.LastIndex(repo, "/")+1:]
 	dir := filepath.Join(work, name)

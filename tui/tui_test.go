@@ -53,7 +53,7 @@ func newTestConsole(t *testing.T) (*console, string) {
 		`echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}'`+"\n"+
 		`printf '{"type":"result","subtype":"success","is_error":false,"result":"ran in %s","num_turns":3,"session_id":"s1","usage":{}}' "$PWD"`+"\n")
 	os.Chmod(stub, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: tester\ncommit: false\nsync_repos: false\nweb: off\nclaude_bin: "+stub+"\ntick_minutes: 60            # how often\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nowner: tester\ncommit: false\nsync_repos: false\nweb: off\nclaude_bin: "+stub+"\ntick_minutes: 60            # how often\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nweight: 3\n---\nAlpha fixes **bugs**.\n")
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: false\npriority: 5\n---\nBeta.\n")
 	write(t, filepath.Join(root, "reports", "2026-10-29.md"), "# What changed\n\n## Merged\n\n- backend#63\n")
@@ -89,7 +89,7 @@ func TestTheConsoleShowsEveryPage(t *testing.T) {
 		{'2', []string{"○ off", "○ not running · s starts it", "Agents  1 enabled of 2", "● alpha", "○ beta", "Recent shifts", "✓ ok", "disk", "0.0 / 100 GB", "– / 100 GB"}},
 		{'3', []string{"No open pull requests"}},
 		{'4', []string{"No open issues"}},
-		{'5', []string{"Days  1", "1 shift", "▌", "alpha on local"}},
+		{'5', []string{"Days  1", "1 shift", "▌", "alpha · "}},
 		{'6', []string{"Shifts  1", "alpha", "✓ ok · 3 turns", "▸ Bash ls", "finished · 3 turns"}},
 		{'7', []string{"Agents  3", "gone", "Notes for beta", "no notes waiting for beta"}},
 		{'8', []string{"This budget week", "team", "Every shift", "alpha", "session: s1", "output tokens: 0", "retry: –"}},
@@ -490,14 +490,15 @@ func TestTextLayout(t *testing.T) {
 	}
 }
 
+// A journal entry's heading from before v0.1.56 names the machine ("06:00 qa on local"), which is not drawn.
 func TestMarkdownAndTranscriptsForTheTerminal(t *testing.T) {
 	p := paletteNamed("dark")
-	md := "# 2026-10-29\n\n## 05:00 errors on local | 0.0% of weekly window | 9 turns | 0 min | ok | log logs/x.jsonl\n\n" +
+	md := "# 2026-10-29\n\n## 05:00 errors | 0.0% of weekly window | 9 turns | 0 min | ok | log logs/x.jsonl\n\n" +
 		"> Inbox read this shift:\n> - note one\n\n## Summary\nSome **bold** and `code` text that wraps around the line.\n\n" +
 		"- item one\n  continued\n- item two\n  1. nested\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n_Attempt 1 of 3._\n\n## 06:00 qa on local | 1 turns | error:error_max_turns | log y\n"
 	lines, marks := p.markdown(md, 40)
 	text := plain(strings.Join(lines, "\n"))
-	for _, want := range []string{"▌ 05:00 errors on local · 0.0% of weekly", "│ Inbox read this shift:", "│ • note one", "• item one continued", "  1. nested", "a │ b", "──┼──", "Attempt 1 of 3.", "▌ 06:00 qa on local"} {
+	for _, want := range []string{"▌ 05:00 errors · 0.0% of weekly", "│ Inbox read this shift:", "│ • note one", "• item one continued", "  1. nested", "a │ b", "──┼──", "Attempt 1 of 3.", "▌ 06:00 qa · 1 turns"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}
@@ -639,9 +640,8 @@ func TestMonoUsesNoColorAndMarksTheSelection(t *testing.T) {
 	}
 }
 
-func TestTheConsoleOnAHostAndWithManyAgents(t *testing.T) {
+func TestTheConsoleWithManyAgents(t *testing.T) {
 	c, root := newTestConsole(t)
-	write(t, filepath.Join(root, "agents", "far.md"), "---\nenabled: true\nhost: linux1\n---\nfar\n")
 	for i := 0; i < 40; i++ {
 		write(t, filepath.Join(root, "agents", fmt.Sprintf("z%02d.md", i)), "---\npriority: 200\n---\nz\n")
 	}
@@ -663,7 +663,7 @@ func TestTheConsoleStatusLeadsWithTheRunningShift(t *testing.T) {
 	if got := screen(c); strings.Contains(got, "Live") || !strings.Contains(got, "Recent shifts") {
 		t.Fatalf("with none running, the latest shifts:\n%s", got)
 	}
-	b, _ := json.Marshal(core.Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &core.Running{Agent: second, Host: "local", Since: time.Now().Add(-2 * time.Minute), Live: "Bash ls"}})
+	b, _ := json.Marshal(core.Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &core.Running{Agent: second, Since: time.Now().Add(-2 * time.Minute), Live: "Bash ls"}})
 	write(t, filepath.Join(root, ".state.json"), string(b))
 	organizerAnswers(t, root)
 	c.apply(loaded{t: c.t, st: c.t.Status(time.Now())})

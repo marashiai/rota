@@ -178,18 +178,6 @@ machines can run its shifts. Nothing is opened to the internet.
 On another computer, open the same address in a browser. For the console, SSH into the team machine
 over the tailnet and run `rota` (on a Mac, turn on Remote Login in System Settings › General › Sharing).
 
-**Other machines run shifts**
-
-Any machine on your tailnet can run shifts for the team, with its own checkouts and secrets:
-
-```
-on the team machine:    rota pair                       # prints a one-time code
-on the other machine:   rota join <team machine> <code>
-```
-
-Then give an agent `host: <that machine>`, or `host: any` for whichever is free. See
-[Hosts](docs/reference.md#hosts-running-agents-on-other-machines) for what that machine needs.
-
 > [!WARNING]
 > The inbox has no login: anyone on your tailnet can open it and use it as you. Share your tailnet
 > only with people you trust, or limit who can reach the team machine with Tailscale's access

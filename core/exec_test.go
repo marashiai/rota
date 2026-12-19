@@ -19,7 +19,7 @@ func shiftHears(t *testing.T, script, after, note string) (got string, final str
 	claude := filepath.Join(root, "claude")
 	write(t, claude, "#!/bin/bash\n"+strings.ReplaceAll(script, "GOT", gotFile))
 	os.Chmod(claude, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+claude+"\n")
 	team := open(t, root)
 	notes := make(chan string, 1)
 	onLine := func(line string) {

@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -195,7 +194,7 @@ func putNotes(t *testing.T, root, agent string, notes ...string) {
 // stay on top, an agent may leave itself one, and a shift removes only the notes it read.
 func TestNotesAboutAPullRequestAreKeptUnderIt(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nuntil_done: true\nrepos: acme/shop-backend, acme/shop-creator\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "tri.md"), "---\nenabled: true\nrepos: acme/shop-backend\n---\ntri\n")
 	team := open(t, root)
@@ -242,7 +241,7 @@ func TestNotesAboutAPullRequestAreKeptUnderIt(t *testing.T) {
 // another; before it merges, it points those stacked on it at its base.
 func TestMergeWaitsForWhatAPullRequestDependsOn(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nlabels: rota:needs-rollout F9D0C4 Waits for a step by the human\nhold_label: rota:needs-rollout\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: rota:needs-rollout F9D0C4 Waits for a step by the human\nhold_label: rota:needs-rollout\n")
 	write(t, filepath.Join(root, "agents", "tri.md"), "---\nenabled: true\nrepos: acme/shop-backend, acme/shop-creator\n---\ntri\n")
 	gh := filepath.Join(root, "gh")
 	fakeGh(t, `exec python3 - "$@" <<'PY'
@@ -336,7 +335,7 @@ PY`)
 // created, wrong ones corrected, right ones left alone.
 func TestTheTeamsLabelsAreTheSameInEveryRepository(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ndefault_repos: o/one, o/two\nlabels: priority:high B60205 Fix first; rota:qa 000000 not rota's own\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ndefault_repos: o/one, o/two\nlabels: priority:high B60205 Fix first; rota:qa 000000 not rota's own\n")
 	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\n---\nqa\n")
 	dir := t.TempDir()
 	fakeGh(t, `echo "$*" >> `+dir+`/log
@@ -393,7 +392,7 @@ func TestTheTeamDeclaresItsOwnLabels(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nlabels: priority:high B60205 Fix first; rota:qa 000000 clashes; bare 0E8A16\nhold_label: rota:needs-rollout\nreview_label: rota:needs-review\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: priority:high B60205 Fix first; rota:qa 000000 clashes; bare 0E8A16\nhold_label: rota:needs-rollout\nreview_label: rota:needs-review\n")
 	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\n---\nqa\n")
 	team := open(t, root)
 	if !slices.ContainsFunc(team.Warnings, func(w string) bool {
@@ -439,7 +438,7 @@ func TestTheTeamDeclaresItsOwnLabels(t *testing.T) {
 // An answer to a question about a pull request goes with that pull request's notes.
 func TestAnAnswerAboutAPullRequestIsFiledUnderIt(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "tri.md"), "---\nenabled: true\nrepos: acme/shop-backend\n---\ntri\n")
 	team := open(t, root)
 	team.routeNotes("tri", "@human backend#69: re-run the bootstrap to step 5. Done?\n", time.Now())
@@ -458,7 +457,7 @@ func TestAnAnswerAboutAPullRequestIsFiledUnderIt(t *testing.T) {
 // is forgotten.
 func TestAQuestionIsPushedToTheHumansDevices(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	var mu sync.Mutex
 	var got []*http.Request
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -577,205 +576,6 @@ func organize(t *testing.T, root string) (cancel func()) {
 	}
 }
 
-// ---- hosts ----
-
-func online(h *hub, name string) bool {
-	for _, hs := range h.hosts() {
-		if hs.Name == name && hs.Online {
-			return true
-		}
-	}
-	return false
-}
-
-// organizerAndHost sets up an organizer listening on loopback with one remote agent, and a
-// host whose fake claude runs body; it returns once the host has joined.
-func organizerAndHost(t *testing.T, ctx context.Context, body string) (org string, h *hub, wc *Config) {
-	t.Helper()
-	org, wk := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(org, "rota.conf"), "listen: 127.0.0.1\nlisten_port: 0\nusage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, org, "")+"\n")
-	write(t, filepath.Join(org, "agents", "remote.md"), "---\nenabled: true\nhost: w1\nrun_minutes: 5\ngh_user: someone\n---\nremote agent\n")
-	oc := open(t, org).Config
-	h = newHub(oc)
-	ln, err := h.listen()
-	if err != nil {
-		t.Fatal(err)
-	}
-	go h.serve(ctx, ln)
-	fakeGh(t, `[ "$1 $2 $3 $4" = "auth token --user someone" ] && { echo tok; exit 0; }; exit 1`)
-	write(t, filepath.Join(wk, "rota.conf"), "claude_bin: "+fakeClaude(t, wk, body)+"\nworker_name: w1\nusage: off\nsync_repos: false\n")
-	wc = open(t, wk).Config
-	code, err := oc.Pair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	go wc.Join(ctx, h.addr, code)
-	waitFor(t, "the host to join", func() bool { return online(h, "w1") })
-	return org, h, wc
-}
-
-// runVia runs the agent's shift through the organizer's hub, as the organizer does.
-func runVia(ctx context.Context, t *testing.T, root, name string, h *hub) error {
-	team := open(t, root)
-	return team.shift(ctx, team.schedule(time.Now(), nil, h.hosts()), team.Agent(name), nil, h, nil, true)
-}
-
-func TestWrongPairingCodeIsRejected(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	org, wk := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(org, "rota.conf"), "listen: 127.0.0.1\nlisten_port: 0\nusage: off\n")
-	oc := open(t, org).Config
-	h := newHub(oc)
-	ln, _ := h.listen()
-	go h.serve(ctx, ln)
-	oc.Pair()
-	write(t, filepath.Join(wk, "rota.conf"), "worker_name: w1\nusage: off\n")
-	wc := open(t, wk).Config
-	if err := wc.Join(ctx, h.addr, "WRONG"); err == nil || !strings.Contains(err.Error(), "rejected") {
-		t.Fatalf("expected rejection, got %v", err)
-	}
-	if _, err := os.Stat(wc.Path(workerFile)); err == nil {
-		t.Fatal("a token was saved although pairing was rejected")
-	}
-	if err := wc.Join(ctx, h.addr, ""); err == nil || !strings.Contains(err.Error(), "not paired") {
-		t.Fatalf("joining without a token should fail clearly, got %v", err)
-	}
-}
-
-func TestHostPairsRunsShiftAndReconnectsWithToken(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	org, h, wc := organizerAndHost(t, ctx, "head -c 2000000 /dev/zero > build.bin")
-	st, err := os.Stat(wc.Path(workerFile))
-	if err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("host token file: err=%v", err)
-	}
-	token, _ := os.ReadFile(wc.Path(workerFile))
-	if hostsJSON, _ := os.ReadFile(filepath.Join(org, "hosts.json")); strings.Contains(string(hostsJSON), strings.TrimSpace(string(token))) {
-		t.Fatal("the organizer stored the raw token instead of its hash")
-	}
-	if err := runVia(ctx, t, org, "remote", h); err != nil {
-		t.Fatal(err)
-	}
-	wantDir, _ := filepath.EvalSymlinks(wc.Path(filepath.Join(workDir, "remote"))) // macOS: /var is /private/var
-	if journal := readAll(filepath.Join(org, "journal", "*.md")); !strings.Contains(journal, "ran in "+wantDir) {
-		t.Fatalf("the shift did not run in the host's own work dir; journal:\n%s", journal)
-	}
-	if rs := runs(t, org); len(rs) != 1 || rs[0].Agent != "remote" || rs[0].Turns != 3 || rs[0].Status != "ok" {
-		t.Fatalf("the host's result should be recorded: %+v", rs)
-	}
-	if d, ok := open(t, org).DiskOf("remote"); !ok || d.Bytes < 2000000 || d.Bytes > 3000000 {
-		t.Fatalf("the host measured its own work folder and the organizer kept it: %+v %v", d, ok)
-	}
-	// the host reconnects with its token alone, no code
-	cancel()
-	waitFor(t, "the host to leave", func() bool { return !online(h, "w1") })
-	ctx2, cancel2 := context.WithCancel(context.Background())
-	defer cancel2()
-	ln, _ := h.listen()
-	go h.serve(ctx2, ln)
-	go wc.Join(ctx2, h.addr, "")
-	waitFor(t, "the host to rejoin with its token", func() bool { return online(h, "w1") })
-}
-
-func TestClosingTheOrganizerKillsTheRemoteShift(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	pidFile := filepath.Join(t.TempDir(), "pid")
-	org, h, _ := organizerAndHost(t, ctx, "sleep 300 & echo $! > "+pidFile+"; wait")
-	runCtx, stop := context.WithCancel(ctx)
-	done := make(chan error, 1)
-	go func() { done <- runVia(runCtx, t, org, "remote", h) }()
-	waitFor(t, "the shift to start on the host", func() bool { return alive(pidFile) })
-	stop() // the operator closes the organizer
-	select {
-	case <-done:
-	case <-time.After(15 * time.Second):
-		t.Fatal("the organizer did not return")
-	}
-	waitFor(t, "the host to kill the shift and its children", func() bool { return !alive(pidFile) })
-	if rs := runs(t, org); len(rs) != 1 || rs[0].Status != "interrupted" {
-		t.Fatalf("the interrupted shift should be recorded: %+v", rs)
-	}
-}
-
-func TestLosingTheConnectionKillsTheRemoteShift(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	pidFile := filepath.Join(t.TempDir(), "pid")
-	org, h, _ := organizerAndHost(t, ctx, "sleep 300 & echo $! > "+pidFile+"; wait")
-	done := make(chan error, 1)
-	go func() { done <- runVia(ctx, t, org, "remote", h) }()
-	waitFor(t, "the shift to start on the host", func() bool { return alive(pidFile) })
-	h.mu.Lock()
-	h.workers["w1"].conn.Close() // the network drops
-	h.mu.Unlock()
-	select {
-	case <-done:
-	case <-time.After(15 * time.Second):
-		t.Fatal("the organizer did not notice the lost host")
-	}
-	waitFor(t, "the host to kill the orphaned shift", func() bool { return !alive(pidFile) })
-	if rs := runs(t, org); len(rs) != 1 || rs[0].Status != "lost" {
-		t.Fatalf("the lost shift should be recorded: %+v", rs)
-	}
-}
-
-func TestAgentsOnlyGoToHostsThatHaveWhatTheyNeed(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	org, h, _ := organizerAndHost(t, ctx, "")
-	write(t, filepath.Join(org, "agents", "other.md"), "---\nenabled: true\npriority: 1\nhost: w1\ngh_user: nobody\n---\nneeds a login the host lacks\n")
-	write(t, filepath.Join(org, "agents", "anyone.md"), "---\nenabled: true\npriority: 2\nhost: any\ngh_user: nobody\n---\nany host, same problem\n")
-	h.setNeeds([]string{"nobody", "someone"}) // the organizer asks the host about the new login
-	waitFor(t, "the host to answer", func() bool {
-		for _, hs := range h.hosts() {
-			if hs.Name == "w1" && hs.Caps != nil && contains(hs.Caps.GhUsers, "someone") && len(hs.MissingGh) > 0 {
-				return true
-			}
-		}
-		return false
-	})
-	team := open(t, org)
-	st := team.status(team.schedule(time.Now(), nil, h.hosts()))
-	if got := st.Hosts[0].String(); got != "w1 online, missing gh nobody" {
-		t.Errorf("host line: %q", got)
-	}
-	if s := agentState(st, "other").State; s != "host w1 lacks gh nobody" {
-		t.Errorf("other: %q", s)
-	}
-	if s := agentState(st, "anyone").State; s != "no host ready: w1 lacks gh nobody" {
-		t.Errorf("anyone: %q", s)
-	}
-	if st.Next != "remote" {
-		t.Errorf("next should be remote, got %q", st.Next)
-	}
-}
-
-func TestHostOnAnotherClaudeAccountIsNotUsed(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	org, wk := t.TempDir(), t.TempDir()
-	write(t, filepath.Join(org, "rota.conf"), "listen: 127.0.0.1\nlisten_port: 0\nusage: off\ncommit: false\nclaude_bin: "+fakeClaudeAs(t, org, "", "me@example.com")+"\n")
-	write(t, filepath.Join(org, "agents", "remote.md"), "---\nenabled: true\nhost: w1\n---\nremote\n")
-	oc := open(t, org).Config
-	h := newHub(oc)
-	ln, _ := h.listen()
-	go h.serve(ctx, ln)
-	code, _ := oc.Pair()
-	write(t, filepath.Join(wk, "rota.conf"), "claude_bin: "+fakeClaudeAs(t, wk, "", "other@example.com")+"\nworker_name: w1\nusage: off\n")
-	go open(t, wk).Join(ctx, h.addr, code)
-	waitFor(t, "the host to report", func() bool { hs := h.hosts(); return len(hs) == 1 && hs[0].Caps != nil })
-	team := open(t, org)
-	st := team.status(team.schedule(time.Now(), nil, h.hosts()))
-	if !strings.Contains(st.Hosts[0].String(), "claude account differs (other@example.com)") || st.Next != "" {
-		t.Fatalf("a host on another Claude account must be reported and not used: %+v", st)
-	}
-}
-
-// ---- settings ----
-
 func TestConfigCommentsAndBadValues(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "rota.conf"), "hold_label: on#2   # inline comment\ndefault_model:   # none\npacing: weekly # x\n")
@@ -891,7 +691,7 @@ func TestARepositoryIsOwnerAndName(t *testing.T) {
 
 func TestAgentSettingsAreWrittenSafely(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ndefault_effort: high\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ndefault_effort: high\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nmodel: sonnet\neffort: low\n---\nalpha\n")
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: true\n---\nbeta\n")
 	team := open(t, root)
@@ -961,7 +761,7 @@ func TestHoursAreParsedStrictly(t *testing.T) {
 func TestFailedRepoSyncFailsTheShiftBeforeClaudeStarts(t *testing.T) {
 	root := t.TempDir()
 	marker := filepath.Join(root, "claude-ran")
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\ntriage_model: off\ncommit: false\nlisten: off\nclaude_bin: "+fakeClaude(t, root, "touch "+marker)+"\nclone_cmd: sh -c exit_1_{repo}\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ntriage_model: off\ncommit: false\nclaude_bin: "+fakeClaude(t, root, "touch "+marker)+"\nclone_cmd: sh -c exit_1_{repo}\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nrepos: example/nope\n---\nalpha\n")
 	putNotes(t, root, "alpha", "qa: still to read")
 	if err := runShift(t, root, "alpha", "", true); err != nil {
@@ -985,7 +785,7 @@ func TestFailedRepoSyncFailsTheShiftBeforeClaudeStarts(t *testing.T) {
 // and a file with another header is refused, not guessed at.
 func TestSpendFileRoundTrips(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	c := open(t, root).Config
 	want := []Run{{Time: at("2026-10-21T10:00:00Z"), Agent: "alpha", Status: "ok", Turns: 4, Seconds: 70, Session: "s1", In: 1, Out: 2, CacheRead: 3, CacheWrite: 4, HasPct: true, PctUsed: 0.5, PctAfter: 40, SessAfter: 9},
@@ -1014,7 +814,7 @@ func TestSpendFileRoundTrips(t *testing.T) {
 
 func TestWithUsageOffThePoolIsNotEnforced(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nclaude_bin: "+fakeClaude(t, root, "")+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nclaude_bin: "+fakeClaude(t, root, "")+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	if err := runShift(t, root, "", "", false); err != nil {
 		t.Fatal(err)
@@ -1029,7 +829,7 @@ func TestWithUsageOffThePoolIsNotEnforced(t *testing.T) {
 func TestAShiftKeepsItsMemoryInTheTeamFolder(t *testing.T) {
 	root := t.TempDir()
 	stub := fakeClaude(t, root, `printf '%s\n' "$@" > "$PWD/../../args"`)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+stub+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+stub+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\ntools: Read,Bash(git *)\n---\nalpha\n")
 	if err := runShift(t, root, "alpha", "", true); err != nil {
 		t.Fatal(err)
@@ -1057,7 +857,7 @@ func TestShiftActsAsTheConfiguredGhAccount(t *testing.T) {
 	root := t.TempDir()
 	fakeGh(t, `[ "$1 $2 $3 $4" = "auth token --user someone" ] && { echo tok-someone; exit 0; }; exit 1`)
 	stub := fakeClaude(t, root, `printf '%s' "$GH_TOKEN" > "$PWD/../../seen-token"`)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+stub+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+stub+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\ngh_user: someone\n---\nalpha\n")
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: true\ngh_user: nobody\n---\nbeta\n")
 	if err := runShift(t, root, "alpha", "", true); err != nil {
@@ -1086,7 +886,7 @@ func TestLiveLogAndShiftLog(t *testing.T) {
 		`echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cargo check --workspace"}}]}}'`+"\n"+
 		`echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Looks fine."}]}}'`+"\n"+
 		`echo '{"type":"result","subtype":"success","is_error":false,"result":"## Summary\nchecked\n## PRs\nnone\n## Next time\n-\n## Notes to teammates\nnone","num_turns":2,"session_id":"s9","usage":{"input_tokens":5,"output_tokens":6}}'`+"\n"), 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+stream+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+stream+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	out := captureStdout(t, func() {
 		if err := runShift(t, root, "alpha", "", true); err != nil {
@@ -1119,7 +919,7 @@ func TestTheReportIsAnExecutiveSummaryOfWhatShiftsSay(t *testing.T) {
 	claude := filepath.Join(root, "claude")
 	os.WriteFile(claude, []byte("#!/bin/bash\n"+ // a shift's first message is one line; the report's prompt is all of it
 		`case "$*" in *"--tools "*) printf '%s' "$CLAUDE_CODE_DISABLE_AUTO_MEMORY" > `+root+`/memory-off; cat > `+root+`/prompt; cat `+root+`/summary 2>/dev/null || exit 1;; *) head -n1 >/dev/null; cat `+root+`/final;; esac`+"\n"), 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\ntimezone: UTC\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\ntimezone: UTC\nclaude_bin: "+claude+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	result := func(text string) string {
 		b, _ := json.Marshal(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": text, "num_turns": 1, "session_id": "s1", "usage": map[string]int{}})
@@ -1195,7 +995,7 @@ func TestTheReportIsAnExecutiveSummaryOfWhatShiftsSay(t *testing.T) {
 // every line that waited. A link is accounted for only by the same link: #5 is not #51.
 func TestTheReportKeepsWhatWaitedAcrossDaysWithoutASummary(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nreport_model: off\ntimezone: UTC\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nreport_model: off\ntimezone: UTC\n")
 	write(t, filepath.Join(root, "reports", "2026-10-26.md"), "# Monday 26 October\n\nOne thing waits.\n")
 	write(t, filepath.Join(root, "reports", "2026-10-27.md"), "# Tuesday 27 October\n\n"+carried+" [2026-10-26](2026-10-26) still waits.\n\n"+notSummarized+"\n\n- 09:00 dev: Opened [#5](https://x/5).\n")
 	team := open(t, root)
@@ -1219,7 +1019,7 @@ func TestTheReportKeepsWhatWaitedAcrossDaysWithoutASummary(t *testing.T) {
 // in a window it owns, it waits for its hours.
 func TestAnInterruptedShiftResumesOutsideItsHours(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\n")
 	away := (time.Now().Hour() + 6) % 24 // a window that is not now
 	hours := fmt.Sprintf("%02d:00-%02d:00", away, (away+1)%24)
 	agent := func(more string) {
@@ -1232,7 +1032,7 @@ func TestAnInterruptedShiftResumesOutsideItsHours(t *testing.T) {
 		}
 		team.askFor("qa")
 		team = open(t, root)
-		_, why := team.schedule(time.Now(), nil, nil).eligible(team.Agent("qa"))
+		_, why := team.schedule(time.Now(), nil).eligible(team.Agent("qa"))
 		return why
 	}
 	agent("")
@@ -1261,7 +1061,7 @@ func TestWhatAShiftLeftRunningEndsWithIt(t *testing.T) {
 		"set -m\nnohup bash -c 'sleep 300 & echo $! > "+root+"/grand.pid; wait' >/dev/null 2>&1 & echo $! > "+root+"/test.pid\n"+
 		"(cd / && exec nohup sleep 301 >/dev/null 2>&1) & echo $! > "+root+"/away.pid\n"+
 		`set +m; echo '{"type":"system","subtype":"init","session_id":"sess-7"}'; sleep 30`+"\n"), 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\ntriage_model: off\nsync_repos: false\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\ntriage_model: off\nsync_repos: false\nclaude_bin: "+claude+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nrun_minutes: 60\nrepos: x/r\ntools: Read\n---\nalpha\n")
 	pids := func() (test, grand, away int) {
 		t.Helper()
@@ -1314,7 +1114,7 @@ func TestAShiftTheOrganizerStopsResumesWhereItLeftOff(t *testing.T) {
 	os.WriteFile(claude, []byte("#!/bin/bash\nread -r prompt\n"+
 		`case "$*" in *--resume*) printf '%s' "$*" > `+root+`/args; printf '%s' "$prompt" > `+root+`/prompt; echo '{"type":"result","subtype":"success","is_error":false,"result":"## Summary\nresumed and finished","num_turns":2,"session_id":"sess-9","usage":{}}';;`+
 		` *) echo '{"type":"system","subtype":"init","session_id":"sess-9"}'; sleep 30;; esac`+"\n"), 0o755)
-	conf := "usage: off\nlisten: off\ncommit: false\ntriage_model: off\nclaude_bin: " + claude + "\n"
+	conf := "usage: off\ncommit: false\ntriage_model: off\nclaude_bin: " + claude + "\n"
 	write(t, filepath.Join(root, "rota.conf"), conf+"sync_repos: false\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nrun_minutes: 60\nrepos: x/r\ntools: Read\n---\nalpha\n")
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond) // the organizer stops
@@ -1330,7 +1130,7 @@ func TestAShiftTheOrganizerStopsResumesWhereItLeftOff(t *testing.T) {
 	if j := readAll(filepath.Join(root, "journal", "*.md")); !strings.Contains(j, "resumes where it left off") {
 		t.Fatalf("the journal says it resumes:\n%s", j)
 	}
-	if _, why := open(t, root).schedule(time.Now(), nil, nil).eligible(open(t, root).Agent("alpha")); why != "ready to resume its interrupted shift" {
+	if _, why := open(t, root).schedule(time.Now(), nil).eligible(open(t, root).Agent("alpha")); why != "ready to resume its interrupted shift" {
 		t.Fatalf("the status says it resumes: %q", why)
 	}
 	open(t, root).LeaveNote("alpha", "", "human", "the tests are flaky")
@@ -1373,7 +1173,7 @@ func TestAShiftTheOrganizerStopsResumesWhereItLeftOff(t *testing.T) {
 // checkout as .env before each shift, {work} replaced by its work folder on this machine.
 func TestAnAgentsRepositorySetupIsPutInItsCheckout(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+fakeClaude(t, root, "")+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+fakeClaude(t, root, "")+"\n")
 	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\nrepos: o/creator, o/backend\n---\nqa\n")
 	write(t, filepath.Join(root, "secrets", "qa", "creator.env"), "TUNNEL_NAME=shop-creator-qa\nSHOP_DATA_HOME={work}/creator-home\n")
 	os.MkdirAll(filepath.Join(root, "work", "qa", "creator"), 0o755)
@@ -1463,10 +1263,10 @@ func TestProbesAndRepoSyncTimeOut(t *testing.T) {
 	fakeGh(t, "sleep 30") // a gh that never answers
 	slow := filepath.Join(root, "slowclone")
 	os.WriteFile(slow, []byte("#!/bin/bash\nsleep 30\n"), 0o755) // a clone that never finishes
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\ntriage_model: off\nlisten: off\ncommit: false\nclaude_bin: "+fakeClaude(t, root, "touch "+marker)+"\nclone_cmd: "+slow+" {repo} {dir}\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ntriage_model: off\ncommit: false\nclaude_bin: "+fakeClaude(t, root, "touch "+marker)+"\nclone_cmd: "+slow+" {repo} {dir}\n")
 	start := time.Now()
-	if caps := capabilities(open(t, root).Config, []string{"someone"}); len(caps.GhUsers) != 0 || time.Since(start) > 5*time.Second {
-		t.Fatalf("a hung gh is not a login, and the probe gives up in time (%s)", time.Since(start))
+	if _, err := probe(open(t, root).Config, "", os.Environ(), "gh", "auth", "token", "--user", "someone"); err == nil || time.Since(start) > 5*time.Second {
+		t.Fatalf("a hung gh gives no answer, and the probe gives up in time (%s)", time.Since(start))
 	}
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nrepos: example/slow\n---\nalpha\n")
 	start = time.Now()
@@ -1484,9 +1284,9 @@ func TestProbesAndRepoSyncTimeOut(t *testing.T) {
 func TestHousekeeping(t *testing.T) {
 	root := t.TempDir()
 	captureStdout(t, func() { Init(root) })
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nteam_pct: 25\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nteam_pct: 25\n")
 	captureStdout(t, func() { Init(root) })
-	if conf, _ := os.ReadFile(filepath.Join(root, "rota.conf")); string(conf) != "usage: off\nlisten: off\nteam_pct: 25\n" {
+	if conf, _ := os.ReadFile(filepath.Join(root, "rota.conf")); string(conf) != "usage: off\nteam_pct: 25\n" {
 		t.Fatalf("init leaves an existing rota.conf alone:\n%s", conf)
 	}
 	old, recent := filepath.Join(root, "logs", "2020-01-01"), filepath.Join(root, "logs", time.Now().Format("2006-01-02"))
@@ -1521,16 +1321,15 @@ func usageServer(t *testing.T, root string, step int, body string) (conf string)
 	usageURL, usageFloor = srv.URL, 0                // these tests read usage around shifts that last a moment
 	claudeProjects = filepath.Join(root, "projects") // not this machine's own Claude Code
 	stub := fakeClaude(t, root, fmt.Sprintf("v=$(cat %s); echo $((v+%d)) > %s\n%s", usageFile, step, usageFile, body))
-	return "usage: on\nclaude_bin: " + stub + "\nlisten: off\ncommit: false\nsync_repos: false\nteam_pct: 20\nweb: off\n"
+	return "usage: on\nclaude_bin: " + stub + "\ncommit: false\nsync_repos: false\nteam_pct: 20\nweb: off\n"
 }
 
 func today(hhmm string) string { return time.Now().Format("2006-01-02") + "T" + hhmm + ":00Z" }
 
-func TestPoolPacingAndOfflineHost(t *testing.T) {
+func TestPoolPacing(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "rota.conf"), usageServer(t, root, 1, "")+"default_every: 0\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\npriority: 1\nweight: 3\n---\nalpha\n")
-	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: true\npriority: 2\nweight: 1\nhost: w9\n---\nbeta\n")
 	for i := 0; i < 4; i++ {
 		if err := runShift(t, root, "", today("09:00"), false); err != nil {
 			t.Fatal(err)
@@ -1549,14 +1348,11 @@ func TestPoolPacingAndOfflineHost(t *testing.T) {
 	if s := agentState(st, "alpha").State; s != "team pool, 105.0% used today" {
 		t.Fatalf("alpha: %q", s)
 	}
-	if s := agentState(st, "beta").State; s != "host w9 never paired" {
-		t.Fatalf("beta: %q", s)
-	}
 }
 
 func TestNextRunIsShown(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\ndefault_every: 20h\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\ndefault_every: 20h\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: true\nevery: 7d\n---\nbeta\n")
 	write(t, filepath.Join(root, "agents", "gamma.md"), "---\nenabled: false\n---\ngamma\n")
@@ -1574,7 +1370,7 @@ func TestNextRunIsShown(t *testing.T) {
 
 func TestMissedDueTimeRunsOnceAndDueAgentsRunBackToBack(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\ndefault_every: 1h\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\ndefault_every: 1h\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\npriority: 1\n---\nalpha\n")
 	clock := func(h, m int) string { return fmt.Sprintf("2026-10-26T%02d:%02d:00Z", h, m) }
 	n := func() int { return count(runs(t, root), "alpha") }
@@ -1597,7 +1393,7 @@ func TestMissedDueTimeRunsOnceAndDueAgentsRunBackToBack(t *testing.T) {
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: true\npriority: 2\n---\nbeta\n")
 	write(t, filepath.Join(root, "agents", "gamma.md"), "---\nenabled: true\npriority: 3\n---\ngamma\n")
 	os.Remove(filepath.Join(root, "spend.csv"))
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\ndefault_every: 1h\ntick_minutes: 60\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\ndefault_every: 1h\ntick_minutes: 60\n")
 	stop := organize(t, root)
 	waitFor(t, "all three agents to run within seconds", func() bool {
 		rs := runs(t, root)
@@ -1688,7 +1484,7 @@ func TestThePoolStopsARunningShiftWhenItRunsOut(t *testing.T) {
 	if len(team.Runs) != 1 || team.Runs[0].Status != "pool" || team.Runs[0].Retry != "" {
 		t.Fatalf("one shift stopped by the pool, not retried: %+v", team.Runs)
 	}
-	if s := team.schedule(time.Now(), nil, nil).stat(team.Agent("alpha")); s.Runs != 1 || s.Attempts != 0 || s.Failed {
+	if s := team.schedule(time.Now(), nil).stat(team.Agent("alpha")); s.Runs != 1 || s.Attempts != 0 || s.Failed {
 		t.Fatalf("a shift the pool stopped is a run, not a failed attempt: %+v", s)
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "journal", time.Now().Format("2006-01-02")+".md")); !strings.Contains(string(b), "team pool for today ran out") {
@@ -1832,7 +1628,7 @@ func TestTheOrganizerReadsUsageOnlyWhenAShiftIsDue(t *testing.T) {
 	t.Setenv(usageTokenEnv, "x")
 	defer func(u string) { usageURL = u }(usageURL)
 	usageURL = srv.URL
-	write(t, filepath.Join(root, "rota.conf"), "usage: on\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: on\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nevery: 1d\n---\nalpha\n")
 	team := open(t, root)
 	appendRun(team.Config, Run{Time: time.Now(), Agent: "alpha", Status: "ok"})
@@ -1868,7 +1664,7 @@ func TestAShiftWokenAfterItsReportCountsEveryResult(t *testing.T) {
 	root := t.TempDir()
 	first := `{"type":"result","subtype":"success","is_error":false,"result":"the first report","num_turns":161,"session_id":"s1","usage":{"input_tokens":318,"output_tokens":99079,"cache_read_input_tokens":27497428,"cache_creation_input_tokens":262447}}`
 	woken := `{"type":"system","subtype":"task_notification","status":"completed"}`
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+
 		fakeClaude(t, root, "echo '"+first+"'; echo '"+woken+"'")+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	captureStdout(t, func() {
@@ -1888,7 +1684,7 @@ func TestAShiftWokenAfterItsReportCountsEveryResult(t *testing.T) {
 
 func TestFailedShiftsAreRetriedWithBackoffThenReportedFailed(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "exit 1")+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "exit 1")+
 		"\ndefault_every: 20h\nmax_attempts: 3\nretry_minutes: 10\n") // the stub answers nothing to the triage either: retry
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	t0 := time.Date(2026, 10, 26, 10, 0, 0, 0, time.UTC) // a Monday
@@ -1931,7 +1727,7 @@ func TestTheOrganizerJudgesWhetherARetryWouldHelp(t *testing.T) {
 	// the shift dies without a result; the judgment (no tools, json output) gets a verdict
 	verdict := `{\"retry\":false,\"reason\":\"It ran out of time running the full test suite\",\"note\":\"Run only the unit tests of the crate you touched\"}`
 	stub := fakeClaude(t, root, `case "$*" in *"--tools "*) printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"`+verdict+`"}'; exit 0;; esac; exit 1`)
-	conf := "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: " + stub + "\ndefault_every: 20h\nmax_attempts: 3\nretry_minutes: 10\n"
+	conf := "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: " + stub + "\ndefault_every: 20h\nmax_attempts: 3\nretry_minutes: 10\n"
 	write(t, filepath.Join(root, "rota.conf"), conf+"triage_model: haiku\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	t0 := time.Date(2026, 10, 26, 10, 0, 0, 0, time.UTC)
@@ -1961,7 +1757,7 @@ func TestTheOrganizerJudgesWhetherARetryWouldHelp(t *testing.T) {
 
 func TestShiftsStartOnlyInsideTheAgentsHours(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+
 		"\ndefault_every: 12h\ndefault_hours: 05:00-07:00, 15:00-17:00\n")
 	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\npriority: 2\nhours: 05:00-07:00\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "errors.md"), "---\nenabled: true\npriority: 1\nevery: 8h\n---\nerr\n") // the team's windows
@@ -2019,7 +1815,7 @@ func TestShiftsStartOnlyInsideTheAgentsHours(t *testing.T) {
 func TestAnAgentThatOwnsItsHours(t *testing.T) {
 	root := t.TempDir()
 	slow := filepath.Join(root, "slow")
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+
 		fakeClaude(t, root, `[ -f "`+slow+`" ] && sleep 30`)+"\n")
 	write(t, filepath.Join(root, "agents", "pentester.md"), "---\nenabled: true\npriority: 5\nevery: 0\ndays: fri\nhours: 05:00-08:00\nown_hours: true\nrun_minutes: 180\n---\npentest\n")
 	write(t, filepath.Join(root, "agents", "errors.md"), "---\nenabled: true\npriority: 1\nevery: 12h\nhours: 05:00-07:00\n---\nerr\n")
@@ -2048,7 +1844,7 @@ func TestAnAgentThatOwnsItsHours(t *testing.T) {
 	}
 	team = open(t, root)
 	for _, now := range []string{clock(4, 5, 0, 0), clock(4, 7, 0, 30)} {
-		job, vars, _, err := team.brief(team.Agent("pentester"), team.schedule(at(now), nil, nil))
+		job, vars, _, err := team.brief(team.Agent("pentester"), team.schedule(at(now), nil))
 		if err != nil || job.RunMinutes != 180 || !strings.Contains(vars["{shift}"], "It ends at 08:00 all the same, when the hours you own end") {
 			t.Fatalf("at %s its shift is checked every 180 minutes and told its window ends at 08:00: %d, %q, %v", now, job.RunMinutes, vars["{shift}"], err)
 		}
@@ -2077,7 +1873,7 @@ func TestAnAgentThatOwnsItsHours(t *testing.T) {
 
 func TestAnHourHasOneOwner(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\n")
 	for name, front := range map[string]string{
 		"alpha": "priority: 1\ndays: fri\nhours: 05:00-08:00\nown_hours: true",
 		"beta":  "priority: 2\nhours: 07:00-09:00\nown_hours: true",            // every day: Friday 07:00 is alpha's
@@ -2128,7 +1924,7 @@ func TestAnHourHasOneOwner(t *testing.T) {
 func TestPauseKickCancelAndStateFile(t *testing.T) {
 	root := t.TempDir()
 	pidFile := filepath.Join(root, "pid")
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "sleep 60 & echo $! > "+pidFile+"; wait")+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "sleep 60 & echo $! > "+pidFile+"; wait")+
 		"\ntick_minutes: 0.05\ndefault_every: 1h\nweb: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	team := open(t, root)
@@ -2175,7 +1971,7 @@ func TestPauseKickCancelAndStateFile(t *testing.T) {
 func TestEveryRunNowRequestIsServedInTheOrderAsked(t *testing.T) {
 	root := t.TempDir()
 	gate := filepath.Join(root, "gate")
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "while [ ! -e "+gate+" ]; do sleep 0.1; done")+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "while [ ! -e "+gate+" ]; do sleep 0.1; done")+
 		"\ntick_minutes: 60\ndefault_every: 7d\ndefault_hours: 03:00-03:01\nweb: off\n")
 	for name, prio := range map[string]int{"first": 1, "high": 2, "low": 9, "idle": 5} {
 		write(t, filepath.Join(root, "agents", name+".md"), fmt.Sprintf("---\nenabled: true\npriority: %d\n---\n%s\n", prio, name))
@@ -2212,7 +2008,7 @@ func TestEveryRunNowRequestIsServedInTheOrderAsked(t *testing.T) {
 // the human's Run now does.
 func TestTheAgentThatWaitedLongestGoesFirst(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nweb: off\ndefault_every: 12h\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nweb: off\ndefault_every: 12h\n")
 	for name, front := range map[string]string{"builder": "priority: 2\nuntil_done: true\nhours: any", "lister": "priority: 3\nhours: any",
 		"judge": "priority: 1\nhours: any", "night": "priority: 1\nhours: 03:00-03:01", "retry": "priority: 1\nhours: any", "old": "priority: 9\nhours: 03:00-03:01"} {
 		write(t, filepath.Join(root, "agents", name+".md"), "---\nenabled: true\n"+front+"\n---\n"+name+"\n")
@@ -2254,7 +2050,7 @@ func TestTheAgentThatWaitedLongestGoesFirst(t *testing.T) {
 	if s := agentState(st, "retry").State; !strings.HasPrefix(s, "retry 2/") {
 		t.Fatalf("asked for by a teammate, retry still waits for its retry: %q", s)
 	}
-	s := open(t, root).schedule(at(now), nil, nil)
+	s := open(t, root).schedule(at(now), nil)
 	if s.only = true; s.pick() != nil {
 		t.Fatalf("paused, the team's requests wait: %s", s.pick().Name)
 	}
@@ -2265,10 +2061,10 @@ func TestTheAgentThatWaitedLongestGoesFirst(t *testing.T) {
 		os.Chtimes(filepath.Join(team.askedDir(), name), asked.Add(time.Duration(i)*time.Minute), asked.Add(time.Duration(i)*time.Minute))
 	}
 	team.RunNow("night") // again: it keeps its place
-	if s := open(t, root).schedule(at(now), nil, nil); func() bool { s.only = true; return s.pick() == nil || s.pick().Name != "night" }() {
+	if s := open(t, root).schedule(at(now), nil); func() bool { s.only = true; return s.pick() == nil || s.pick().Name != "night" }() {
 		t.Fatal("paused, the human's Run now goes, ahead of every agent waiting, its hours skipped, and in the order the human asked")
 	}
-	if ok, why := open(t, root).schedule(at(now), nil, nil).eligible(team.Agent("retry")); !ok {
+	if ok, why := open(t, root).schedule(at(now), nil).eligible(team.Agent("retry")); !ok {
 		t.Fatalf("the human's Run now skips the retry wait: %q", why)
 	}
 }
@@ -2277,7 +2073,7 @@ func TestTheAgentThatWaitedLongestGoesFirst(t *testing.T) {
 // pool from others; the human's Run now still runs it, and resuming it lets it go.
 func TestAPausedAgentKeepsItsTurn(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nweb: off\ndefault_every: 12h\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nweb: off\ndefault_every: 12h\n")
 	write(t, filepath.Join(root, "agents", "builder.md"), "---\nenabled: true\npriority: 2\nuntil_done: true\nhours: any\n---\nbuilder\n")
 	write(t, filepath.Join(root, "agents", "lister.md"), "---\nenabled: true\npriority: 3\nhours: any\n---\nlister\n")
 	team := open(t, root)
@@ -2385,7 +2181,7 @@ func TestRunNowWaitsForThePool(t *testing.T) {
 // the human asks for still runs, and so does the next shift when the human asks for it.
 func TestWhilePausedOnlyAgentsAskedForRun(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\ntick_minutes: 0.05\nweb: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "")+"\ntick_minutes: 0.05\nweb: off\n")
 	write(t, filepath.Join(root, "agents", "due.md"), "---\nenabled: true\npriority: 1\nevery: 0\n---\ndue\n")
 	write(t, filepath.Join(root, "agents", "asked.md"), "---\nenabled: true\npriority: 2\nevery: 7d\n---\nasked\n")
 	team := open(t, root)
@@ -2409,7 +2205,7 @@ func TestWhilePausedOnlyAgentsAskedForRun(t *testing.T) {
 // Unpausing wakes the organizer, so what waited for it starts at once, not at the next tick.
 func TestUnpausingWakesTheOrganizer(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	team := open(t, root)
 	team.Pause()
 	if err := team.Unpause(); err != nil {
@@ -2423,7 +2219,7 @@ func TestUnpausingWakesTheOrganizer(t *testing.T) {
 func TestStoppingTheOrganizerLeavesTheAgentDue(t *testing.T) {
 	root := t.TempDir()
 	pidFile := filepath.Join(root, "pid")
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "sleep 60 & echo $! > "+pidFile+"; wait")+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "sleep 60 & echo $! > "+pidFile+"; wait")+
 		"\ntick_minutes: 0.05\ndefault_every: 20h\nweb: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	stop := organize(t, root)
@@ -2433,11 +2229,11 @@ func TestStoppingTheOrganizerLeavesTheAgentDue(t *testing.T) {
 	if len(team.Runs) != 1 || team.Runs[0].Status != "interrupted" || team.Runs[0].Turns != 0 {
 		t.Fatalf("one interrupted shift, cut off before its first turn: %+v", team.Runs)
 	}
-	s := team.schedule(time.Now(), nil, nil)
+	s := team.schedule(time.Now(), nil)
 	if ok, why := s.eligible(team.Agent("alpha")); ok || !strings.HasPrefix(why, "retry 2/3 at ") {
 		t.Fatalf("alpha waits for its first retry: %v %q", ok, why)
 	}
-	if ok, why := team.schedule(time.Now().Add(16*time.Minute), nil, nil).eligible(team.Agent("alpha")); !ok || why != "ready, retry 2/3" {
+	if ok, why := team.schedule(time.Now().Add(16*time.Minute), nil).eligible(team.Agent("alpha")); !ok || why != "ready, retry 2/3" {
 		t.Fatalf("alpha is retried after retry_minutes: %v %q", ok, why)
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "journal", time.Now().Format("2006-01-02")+".md")); !strings.Contains(string(b), "organizer was stopped") {
@@ -2448,7 +2244,7 @@ func TestStoppingTheOrganizerLeavesTheAgentDue(t *testing.T) {
 // The agent at work leads the status's list; the others keep the team's order.
 func TestTheRunningAgentLeadsTheStatus(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	for _, a := range []string{"alpha", "beta", "gamma"} {
 		write(t, filepath.Join(root, "agents", a+".md"), "---\nenabled: true\n---\n"+a+"\n")
 	}
@@ -2462,7 +2258,7 @@ func TestTheRunningAgentLeadsTheStatus(t *testing.T) {
 	}
 	before := names()
 	last := before[strings.LastIndex(before, " ")+1:]
-	b, _ := json.Marshal(Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &Running{Agent: last, Host: "local", Since: time.Now()}})
+	b, _ := json.Marshal(Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &Running{Agent: last, Since: time.Now()}})
 	write(t, team.Path(stateFile), string(b))
 	organizerAnswers(t, team.Config)
 	if got, want := names(), last+" "+strings.TrimSuffix(before, " "+last); got != want {
@@ -2472,7 +2268,7 @@ func TestTheRunningAgentLeadsTheStatus(t *testing.T) {
 
 func TestASilentButLiveOrganizerIsReportedNotHidden(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	team := open(t, root)
 	old := Status{Time: time.Now().Add(-5 * time.Hour), Pid: os.Getpid(), StartedAt: time.Now().Add(-6 * time.Hour)}
@@ -2519,7 +2315,7 @@ func TestEventsAreRead(t *testing.T) {
 // keeps its default. The editors write no line for "the team default".
 func TestEmptyValuesAndTheTeamsDefaults(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ndefault_repos: a/b\ndefault_hours: 05:00-07:00\ndefault_enabled: true\ntick_minutes:\nweek_start: Monday\nteam_pct: 0\ngit_author: Me<me@example.com>\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ndefault_repos: a/b\ndefault_hours: 05:00-07:00\ndefault_enabled: true\ntick_minutes:\nweek_start: Monday\nteam_pct: 0\ngit_author: Me<me@example.com>\n")
 	write(t, filepath.Join(root, "agents", "plain.md"), "---\npriority: 5\n---\nplain\n")
 	write(t, filepath.Join(root, "agents", "bare.md"), "---\nrepos:\nhours:\nweight:\n---\nbare\n")
 	team := open(t, root)
@@ -2543,18 +2339,12 @@ func TestEmptyValuesAndTheTeamsDefaults(t *testing.T) {
 
 func TestTheFrontEndsHelpers(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ndefault_every: 7d\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ndefault_every: 7d\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
-	write(t, filepath.Join(root, "hosts.json"), `{"linux1":{"hash":"x"}}`)
 	putNotes(t, root, "gone", "human: a note for an agent that was removed")
 	team := open(t, root)
 	if got := strings.Join(team.Inboxes(), ","); got != "alpha,gone" {
 		t.Fatalf("inboxes: %s", got)
-	}
-	for _, f := range AgentFields {
-		if f.Key == "host" && strings.Join(team.Options(f), ",") != ",any,linux1" {
-			t.Fatalf("host options: %q", team.Options(f))
-		}
 	}
 	appendRun(team.Config, Run{Time: time.Now(), Agent: "alpha", Status: "ok"})
 	team = open(t, root)
@@ -2562,13 +2352,9 @@ func TestTheFrontEndsHelpers(t *testing.T) {
 	if r := team.RunWait("alpha", st); r.Why != "" {
 		t.Fatalf("asked to run now, alpha can start: %+v", r)
 	}
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ndefault_every: 7d\ndefault_hours: 03:00-03:01\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ndefault_every: 7d\ndefault_hours: 03:00-03:01\n")
 	if r := open(t, root).RunWait("alpha", st); r.Why != "" {
 		t.Fatalf("run now skips the hours too: %+v", r)
-	}
-	write(t, filepath.Join(root, "agents", "far.md"), "---\nenabled: true\nhost: w9\n---\nfar\n")
-	if r := open(t, root).RunWait("far", st); r.Why != "host w9 never paired" || r.Next != "when host w9 never paired" {
-		t.Fatalf("an agent whose host is away waits for it: %+v", r)
 	}
 	os.RemoveAll(filepath.Join(root, "agents"))
 	if w := strings.Join(open(t, root).Warnings, ""); !strings.Contains(w, "no agents in") {
@@ -2580,7 +2366,7 @@ func TestTheFrontEndsHelpers(t *testing.T) {
 // that failed before claude started does not swallow another agent's request.
 func TestARunNowRequestIsNotSwallowedByAnotherShift(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	team := open(t, root)
 	o := &organizer{Config: team.Config, monitor: monitor{Config: team.Config, lastShift: map[string]time.Time{}}}
@@ -2605,7 +2391,7 @@ func TestAnUnreadableUsageHoldsTheTeamVisibly(t *testing.T) {
 	prev := usageURL
 	t.Cleanup(func() { usageURL = prev })
 	usageURL = srv.URL
-	write(t, filepath.Join(root, "rota.conf"), "usage: on\nlisten: off\ncommit: false\nsync_repos: false\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: on\ncommit: false\nsync_repos: false\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	team := open(t, root)
 	if err := team.RunShift(context.Background(), "alpha", time.Now(), false, false); err == nil || !strings.Contains(err.Error(), heldText) || !strings.Contains(err.Error(), "HTTP 401") {
@@ -2632,7 +2418,7 @@ func TestAnUnreadableUsageHoldsTheTeamVisibly(t *testing.T) {
 			t.Fatalf("a %s organizer says that instead: %q", name, st.Organizer())
 		}
 	}
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\n")
 	if st := open(t, root).Status(time.Now()); st.Held() != "" || st.UsageError != "" {
 		t.Fatalf("usage set off clears the hold before the organizer looks again: %q", st.Organizer())
 	}
@@ -2652,7 +2438,7 @@ func TestTheOrganizerReadsChangedSettingsWhileItWaits(t *testing.T) {
 	prevURL, prevSlice := usageURL, waitSlice
 	t.Cleanup(func() { usageURL, waitSlice = prevURL, prevSlice })
 	usageURL, waitSlice = srv.URL, 100*time.Millisecond
-	conf := "listen: off\ncommit: false\nsync_repos: false\nclaude_bin: " + fakeClaude(t, root, "") + "\n"
+	conf := "commit: false\nsync_repos: false\nclaude_bin: " + fakeClaude(t, root, "") + "\n"
 	write(t, filepath.Join(root, "rota.conf"), "usage: on\n"+conf)
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	stop := organize(t, root)
@@ -2669,7 +2455,7 @@ func TestTheOrganizerReadsChangedSettingsWhileItWaits(t *testing.T) {
 func TestAgentsAskTheHumanAndGetTheAnswer(t *testing.T) {
 	root := t.TempDir()
 	body := `printf '%s' '{"type":"result","subtype":"success","is_error":false,"result":"done\n@human: Is production on gpt-5?\n@beta: hi\n@human: none","num_turns":1,"session_id":"s1","usage":{}}'; exit 0`
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, body)+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, body)+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: true\n---\nbeta\n")
 	for i := 0; i < 2; i++ {
@@ -2685,7 +2471,7 @@ func TestAgentsAskTheHumanAndGetTheAnswer(t *testing.T) {
 	if !strings.Contains(inboxText(team, "beta"), "from alpha: hi") {
 		t.Fatal("notes to teammates still reach their inboxes")
 	}
-	job, _, _, err := team.brief(team.Agent("alpha"), team.schedule(time.Now(), nil, nil))
+	job, _, _, err := team.brief(team.Agent("alpha"), team.schedule(time.Now(), nil))
 	if err != nil || !strings.Contains(job.Prompt, ": Is production on gpt-5?") || strings.Contains(job.Prompt, "{questions}") {
 		t.Fatalf("alpha's brief lists its open question:\n%s", job.Prompt)
 	}
@@ -2699,13 +2485,13 @@ func TestAgentsAskTheHumanAndGetTheAnswer(t *testing.T) {
 		t.Fatal("the answer wakes alpha, though its next shift is not due")
 	}
 	appendRun(team.Config, Run{Time: time.Now().Add(-time.Minute), Agent: "beta", Status: "ok"}) // not due again for a day
-	if ok, _ := open(t, root).schedule(time.Now(), nil, nil).eligible(team.Agent("beta")); ok {
+	if ok, _ := open(t, root).schedule(time.Now(), nil).eligible(team.Agent("beta")); ok {
 		t.Fatal("beta is not due")
 	}
 	if err := team.LeaveNote("beta", "", "human", "look at the logs"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, why := open(t, root).schedule(time.Now(), nil, nil).eligible(team.Agent("beta")); !ok {
+	if ok, why := open(t, root).schedule(time.Now(), nil).eligible(team.Agent("beta")); !ok {
 		t.Fatalf("a note from the human wakes beta before its interval is up: %q", why)
 	}
 	if b := inboxText(team, "alpha"); !strings.Contains(b, `from the human: answering your question "Is production on gpt-5?": no, luna only`) {
@@ -2719,7 +2505,7 @@ func TestAgentsAskTheHumanAndGetTheAnswer(t *testing.T) {
 // Several settings are written all or none: one bad value leaves the file as it was.
 func TestSettingsAreSavedAllOrNone(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	team := open(t, root)
 	if err := team.SetSettings(map[string]string{"team_pct": "15", "tick_minutes": "0"}); err == nil {
 		t.Fatal("tick_minutes 0 is refused")
@@ -2736,7 +2522,7 @@ func TestSettingsAreSavedAllOrNone(t *testing.T) {
 // new work, which an issue a teammate's shift opened, a note from the human or an answer brings.
 func TestAnUntilDoneAgentWorksUntilNothingIsLeft(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nuntil_done: true\npriority: 1\nrepos: o/backend\non: note, issue-labeled:rota\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "scout.md"), "---\nenabled: true\nevery: 1d\nrepos: o/backend\n---\nscout\n")
 	write(t, filepath.Join(root, "agents", "fixer.md"), "---\nenabled: true\nuntil_done: true\nrepos: o/backend\n---\nfixer\n")
@@ -2748,7 +2534,7 @@ func TestAnUntilDoneAgentWorksUntilNothingIsLeft(t *testing.T) {
 		team.Runs = append(team.Runs, r)
 		team.wake(a, r, text)
 	}
-	state := func() string { _, why := team.schedule(time.Now(), nil, nil).eligible(dev); return why }
+	state := func() string { _, why := team.schedule(time.Now(), nil).eligible(dev); return why }
 	if state() != "ready" {
 		t.Fatalf("an until-done agent that never ran is ready: %q", state())
 	}
@@ -2763,7 +2549,7 @@ func TestAnUntilDoneAgentWorksUntilNothingIsLeft(t *testing.T) {
 	if team.Asked()["fixer"] {
 		t.Fatal("two until-done agents do not wake each other")
 	}
-	if at, why := team.schedule(time.Now(), nil, nil).nextRun(dev); !at.IsZero() || why != "when there is new work" {
+	if at, why := team.schedule(time.Now(), nil).nextRun(dev); !at.IsZero() || why != "when there is new work" {
 		t.Fatalf("its next run is new work: %v %q", at, why)
 	}
 	bashShift(t, root, "scout", "gh issue create --label rota --title Leak --body-file b.md", "https://github.com/o/backend/issues/3")
@@ -2801,7 +2587,7 @@ func TestAnUntilDoneAgentWorksUntilNothingIsLeft(t *testing.T) {
 	if err := team.Answer(id, "no"); err != nil || state() != "ready" {
 		t.Fatalf("an answer wakes it: %v %q", err, state())
 	}
-	if _, why := team.schedule(time.Now(), nil, nil).eligible(scout); why == "ready" {
+	if _, why := team.schedule(time.Now(), nil).eligible(scout); why == "ready" {
 		t.Fatal("a scheduled agent keeps its interval")
 	}
 	ran(dev, "More: no")
@@ -2817,7 +2603,7 @@ func TestAnUntilDoneAgentWorksUntilNothingIsLeft(t *testing.T) {
 // shift the pool cut short goes on.
 func TestAManualAgentRunsOnlyWhenAsked(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "release.md"), "---\nenabled: true\nmanual: true\nevery: 1h\nrepos: o/backend\n---\nrelease\n")
 	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\nevery: 1d\nrepos: o/backend\n---\nqa\n")
 	team := open(t, root)
@@ -2831,14 +2617,14 @@ func TestAManualAgentRunsOnlyWhenAsked(t *testing.T) {
 		team.Runs = append(team.Runs, r)
 		team.wake(rel, r, "## Summary\nproposed a release")
 	}
-	state := func(now time.Time) string { _, why := team.schedule(now, nil, nil).eligible(rel); return why }
+	state := func(now time.Time) string { _, why := team.schedule(now, nil).eligible(rel); return why }
 	if got := state(time.Now()); got != manualWait {
 		t.Fatalf("a manual agent that never ran does not start by itself: %q", got)
 	}
 	if r := team.RunWait("release", Status{}); r.Why != "" || r.After != "" {
 		t.Fatalf("Run now would start it at once: %+v", r)
 	}
-	if at, why := team.schedule(time.Now(), nil, nil).nextRun(rel); !at.IsZero() || why != manualNext {
+	if at, why := team.schedule(time.Now(), nil).nextRun(rel); !at.IsZero() || why != manualNext {
 		t.Fatalf("its next run is when asked for: %v %q", at, why)
 	}
 	if err := team.LeaveNote("release", "", "qa", "2026-10-31-1 passed"); err != nil || state(time.Now()) != manualWait || len(team.Notes("release")) != 1 {
@@ -2886,7 +2672,7 @@ func TestAManualAgentRunsOnlyWhenAsked(t *testing.T) {
 // a pull request right after the developer's shift wakes the developer.
 func TestATeammatesShiftEndsTheSlackAroundAShift(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\nrepos: o/backend\non: pr-merged\n---\nd\n")
 	write(t, filepath.Join(root, "agents", "triage.md"), "---\nenabled: true\nrepos: o/backend\n---\nt\n")
 	team := open(t, root)
@@ -2923,7 +2709,7 @@ func TestATeammatesShiftEndsTheSlackAroundAShift(t *testing.T) {
 // or with a line in its final message, by the ids its brief lists.
 func TestAQuestionCanBeDismissedOrWithdrawn(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nenabled: true\n---\nbeta\n")
 	team := open(t, root)
@@ -2972,7 +2758,7 @@ func TestAQuestionCanBeDismissedOrWithdrawn(t *testing.T) {
 // is still open.
 func TestAQuestionClosesWithWhatItIsAbout(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nhold_label: rota:needs-rollout\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nhold_label: rota:needs-rollout\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nrepos: o/app\n---\nalpha\n")
 	prs := filepath.Join(root, "prs.json")
 	fakeGh(t, `case "$1 $2" in "pr list") cat `+prs+`;; *) echo '[]';; esac`)
@@ -3033,7 +2819,7 @@ func TestAQuestionClosesWithWhatItIsAbout(t *testing.T) {
 // answer arrives at once, or after answer_minutes it is told to set the work aside.
 func TestAShiftAsksAndWaitsForTheAnswer(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nanswer_minutes: 30\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nanswer_minutes: 30\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\n---\ndev\n")
 	team := open(t, root)
 	id, err := team.Ask("dev", "Pin cypress to 15.20.1?")
@@ -3071,7 +2857,7 @@ func TestAnUncleanCheckoutIsFlagged(t *testing.T) {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+
 		fakeClaude(t, root, "cd app && git checkout -q -b developer/1-fix && touch half-done.rs")+"\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	if err := runShift(t, root, "dev", today("09:00"), true); err != nil {
@@ -3138,7 +2924,7 @@ func TestACheckoutOfARepositoryNoLongerListedIsRemoved(t *testing.T) {
 	checkout("elsewhere", "https://gitlab.com/o/elsewhere.git", true)
 	checkout("local", filepath.Join(root, "srv", "o", "local.git"), true)
 	write(t, filepath.Join(work, "notes", "x.md"), "mine\n")
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "ls > seen.txt")+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, "ls > seen.txt")+"\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	if err := runShift(t, root, "dev", today("09:00"), true); err != nil {
 		t.Fatal(err)
@@ -3163,14 +2949,14 @@ func TestACheckoutOfARepositoryNoLongerListedIsRemoved(t *testing.T) {
 		}
 	}
 	team := open(t, root)
-	job, _, _, _ := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil, nil))
+	job, _, _, _ := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil))
 	if !strings.Contains(job.Prompt, "The team's rules, which the human keeps in "+filepath.Join(root, "rules.md")+":\nnone") {
 		t.Fatalf("a team without rules.md has none:\n%s", job.Prompt)
 	}
 	starter, _ := templates.ReadFile("templates/rules.md")
 	write(t, filepath.Join(root, "rules.md"), string(starter))
 	write(t, filepath.Join(root, "brief.md"), "an old brief of the team's own\n")
-	job, _, _, _ = team.brief(team.Agent("dev"), team.schedule(time.Now(), nil, nil))
+	job, _, _, _ = team.brief(team.Agent("dev"), team.schedule(time.Now(), nil))
 	if !strings.Contains(job.Prompt, "Work only on the repositories checked out for you, listed above.") || !strings.Contains(job.Prompt, `labels "rota", "rota:dev"`) {
 		t.Fatal("the team's rules go into the brief, their placeholders filled in: the starter's say to work only on the agent's repositories")
 	}
@@ -3184,7 +2970,7 @@ func TestACheckoutOfARepositoryNoLongerListedIsRemoved(t *testing.T) {
 // to free space before anything else.
 func TestAWorkFolderOverItsDiskCapIsFlagged(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nclaude_bin: "+
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nclaude_bin: "+
 		fakeClaude(t, root, "head -c 3000000 /dev/zero > build.bin")+"\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\ndisk_gb: 100\n---\ndev\n")
 	if err := runShift(t, root, "dev", today("09:00"), true); err != nil {
@@ -3211,7 +2997,7 @@ func TestAWorkFolderOverItsDiskCapIsFlagged(t *testing.T) {
 	if !strings.Contains(inboxText(team, "dev"), "held 153.6 GB when your last shift ended, over your cap of 100 GB. Before anything else, free space") {
 		t.Fatalf("the agent's next shift is told to free space first:\n%s", inboxText(team, "dev"))
 	}
-	job, _, _, err := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil, nil))
+	job, _, _, err := team.brief(team.Agent("dev"), team.schedule(time.Now(), nil))
 	if err != nil || !strings.Contains(job.Prompt, "Disk: your work folder held 153.6 GB when your last shift ended (") || !strings.Contains(job.Prompt, "your cap is 100 GB.") {
 		t.Fatalf("the brief says what the folder held and the cap:\n%v %s", err, job.Prompt)
 	}
@@ -3231,7 +3017,7 @@ func TestAWorkFolderOverItsDiskCapIsFlagged(t *testing.T) {
 // reports files it could not read still gives what it counted.
 func TestTheWorkFolderIsMeasuredWhenClaudeEnds(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, `[ -f "$PWD/../../slow" ] && sleep 30`)+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nsync_repos: false\nclaude_bin: "+fakeClaude(t, root, `[ -f "$PWD/../../slow" ] && sleep 30`)+"\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\n---\ndev\n")
 	c := open(t, root).Config
 	job := Job{ID: "j1", Agent: "dev", Prompt: "go", RunMinutes: 5, WorkDir: "work/dev", EnvFile: "secrets/dev.env"}
@@ -3280,7 +3066,7 @@ func TestTheWorkFolderIsMeasuredWhenClaudeEnds(t *testing.T) {
 // request comes from it or is based on it, and the shift's journal entry keeps how to put it back.
 func TestAnAgentDeletesItsOwnBranchAndTheJournalKeepsTheWayBack(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	gh := t.TempDir()
 	fakeGh(t, `d=`+gh+`; echo "$*" >> $d/log
@@ -3337,7 +3123,7 @@ esac`)
 // shifts do not wake the developer back: the two cannot take turns forever.
 func TestAnAgentRunsAfterAnotherWithoutPingPong(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "developer.md"), "---\nenabled: true\nuntil_done: true\non: note\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "triage.md"), "---\nenabled: true\nafter: developer\nevery: 1d\n---\ntriage\n")
 	write(t, filepath.Join(root, "agents", "scout.md"), "---\nenabled: true\nevery: 1d\nafter: scout, pair\n---\nscout\n")
@@ -3393,7 +3179,7 @@ func TestAnAgentRunsAfterAnotherWithoutPingPong(t *testing.T) {
 // Evidence is read only from evidence/: no path, link or symlink leads out of it.
 func TestEvidenceStaysInItsFolder(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "evidence", "app", "developer", "1-fix", "after.png"), "png")
 	write(t, filepath.Join(root, "secrets", "dev.env"), "TOKEN=x")
 	os.Symlink(filepath.Join(root, "secrets"), filepath.Join(root, "evidence", "leak"))
@@ -3417,10 +3203,10 @@ func TestEvidenceStaysInItsFolder(t *testing.T) {
 // on disk keeps it.
 func TestARoleLinksToThePages(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\nweb: off\nweb_port: 7999\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\nweb: off\nweb_port: 7999\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nlink it as {pages}/evidence/x.png\n")
 	team := open(t, root)
-	job, _, _, err := team.brief(team.Agent("alpha"), team.schedule(time.Now(), nil, nil))
+	job, _, _, err := team.brief(team.Agent("alpha"), team.schedule(time.Now(), nil))
 	if err != nil || !strings.Contains(strings.Join(job.Args, " "), "link it as http://127.0.0.1:7999/evidence/x.png") || !strings.Contains(team.Agent("alpha").Role, "{pages}") {
 		t.Fatalf("the role links to the pages: %v %q", err, job.Args)
 	}
@@ -3442,7 +3228,7 @@ func TestANoteReachesTheRunningShift(t *testing.T) {
 		write(t, claude, "#!/bin/bash\nread -r prompt\ntouch "+root+"/started\n"+take+"\n"+
 			`echo '{"type":"result","subtype":"success","is_error":false,"result":"## Summary\ndone","num_turns":2,"session_id":"s1","usage":{}}'`+"\n")
 		os.Chmod(claude, 0o755)
-		write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nreport_model: off\nclaude_bin: "+claude+"\n")
+		write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nreport_model: off\nclaude_bin: "+claude+"\n")
 		write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nuntil_done: true\nrepos: o/backend\n---\ndev\n")
 		putNotes(t, root, "dev", "qa: read at the start")
 		team := open(t, root)
@@ -3475,7 +3261,7 @@ func TestANoteReachesTheRunningShift(t *testing.T) {
 // and issues it has notes about or named in its journal, newest first, as agents name them.
 func TestAddressesAreWhatTheAgentWorksOn(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/backend, o/creator, p/creator\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\nrepos: o/backend\n---\nqa\n")
 	day := func(n int) string { return time.Now().AddDate(0, 0, -n).Format("2006-01-02") }
@@ -3517,7 +3303,7 @@ func TestAddressesAreWhatTheAgentWorksOn(t *testing.T) {
 // An agent's reports folder, or reports/, that is a link leads elsewhere: nothing in it is listed.
 func TestAgentReportsFollowNoLink(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	write(t, filepath.Join(root, "secrets", "keys.md"), "secret")
 	os.MkdirAll(filepath.Join(root, "reports"), 0o755)
@@ -3537,7 +3323,7 @@ func TestAgentReportsFollowNoLink(t *testing.T) {
 // its rota:<agent> label) finds a note about it in its inbox, which wakes it.
 func TestASentReviewReachesTheAgentThatWroteThePullRequest(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "qa.md"), "---\nenabled: true\nrepos: o/app\n---\nqa\n")
 	fakeGh(t, `case "$*" in
@@ -3571,7 +3357,7 @@ esac`)
 // works on it. The author hears of it only with notes.
 func TestAnApprovalReachesTheAgentsThatMerge(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	write(t, filepath.Join(root, "agents", "tri.md"), "---\nenabled: true\nrepos: o/app\ntools: Read,Bash(rota merge *)\n---\ntri\n")
 	write(t, filepath.Join(root, "agents", "off.md"), "---\nenabled: false\nrepos: o/app\ntools: Bash(rota merge *)\n---\noff\n")
@@ -3626,7 +3412,7 @@ func TestTheOrganizerRestartsWithANewlyInstalledRota(t *testing.T) {
 	restart = func(path string) error { ran = append(ran, path); return errors.New("exec format error") }
 	w := watchSelf(exe)
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	team := open(t, root)
 	o := &organizer{Config: team.Config, monitor: monitor{Config: team.Config, started: time.Now(), lastShift: map[string]time.Time{}}}
 	if o.updateSelf(context.Background(), w) || len(ran) != 0 {
@@ -3674,7 +3460,7 @@ func TestTheOrganizerRestartsWithANewlyInstalledRota(t *testing.T) {
 	if pending, _ := w.check(time.Now()); pending {
 		t.Fatal("it is not tried again, nor does it stop a shift, while the settings are as they were")
 	}
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nlabels: x 000000 fixed\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: x 000000 fixed\n")
 	if pending, _ := w.check(time.Now()); !pending {
 		t.Fatal("once they change, it is tried again")
 	}
@@ -3730,7 +3516,7 @@ func TestTheMenuBarRestartsWithANewlyInstalledRota(t *testing.T) {
 // one that waits for more stands after them all, and a loop is broken where it closes.
 func TestReviewQueueKeepsWhatWaitsAfterWhatItWaitsFor(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "triage.md"), "---\nenabled: true\nrepos: o/app, o/api\n---\ntriage\n")
 	team := open(t, root)
 	b, _ := json.Marshal(openList{Time: time.Now(), Repos: map[string]map[int]openItem{
@@ -3811,7 +3597,7 @@ app#8
 // names what it waits for. The choices say how many each keeps.
 func TestTheReviewQueueNarrows(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nlabels: rota:needs-review 1D76DB 👀 Waits for the human\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: rota:needs-review 1D76DB 👀 Waits for the human\n")
 	b, _ := json.Marshal(openList{Time: time.Now(), Repos: map[string]map[int]openItem{
 		"o/app": {1: {Title: "base", PR: true, Head: "dev/1", Base: "main", Labels: []string{"rota:needs-review"}},
 			2: {Title: "stacked", PR: true, Head: "dev/2", Base: "dev/1", Labels: []string{"rota:approved"}}},
@@ -3840,7 +3626,7 @@ func TestTheReviewQueueNarrows(t *testing.T) {
 // keeps those that carry every label chosen, and offers the others with how many that keeps.
 func TestTheReviewQueueNarrowsByLabels(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	b, _ := json.Marshal(openList{Time: time.Now(), Repos: map[string]map[int]openItem{
 		"o/app": {1: {Title: "one", PR: true, Issues: []string{"o/app#10", "o/api#20"}},
 			2:  {Title: "two", PR: true, Labels: []string{"P1"}, Issues: []string{"o/app#11"}},
@@ -3886,7 +3672,7 @@ func TestTheReviewQueueNarrowsByLabels(t *testing.T) {
 // rota:approved does not show the review label too.
 func TestReviewQueueMarksWhereEachPullRequestStands(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nlabels: rota:needs-review 1D76DB 👀 Waits for the human; priority:high B60205 Fix first\nreview_label: rota:needs-review\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: rota:needs-review 1D76DB 👀 Waits for the human; priority:high B60205 Fix first\nreview_label: rota:needs-review\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	b, _ := json.Marshal(openList{Time: time.Now(), Repos: map[string]map[int]openItem{"o/app": {
 		1: {Title: "approved", PR: true, Labels: []string{"ROTA:needs-review", "rota:approved", "priority:high"}},
@@ -3921,7 +3707,7 @@ func TestReviewQueueMarksWhereEachPullRequestStands(t *testing.T) {
 // it asks for theirs as the review label says, or always when the team has none.
 func TestADraftIsNotForTheHumansReview(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nreview_label: rota:needs-review\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nreview_label: rota:needs-review\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app\n---\ndev\n")
 	b, _ := json.Marshal(openList{Time: time.Now(), Repos: map[string]map[int]openItem{"o/app": {
 		1: {Title: "finished", PR: true, Head: "dev/1", Labels: []string{"rota:needs-review"}},
@@ -3963,7 +3749,7 @@ func TestADraftIsNotForTheHumansReview(t *testing.T) {
 // kept with GitHub's list of what is open; so are the issues it is for, and every label.
 func TestOpenPullRequestsKeepWhatTheyDependOn(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app, o/api\n---\ndev\n")
 	fakeGh(t, `case "$*" in
 *"pr list"*) echo '[{"number":2,"title":"two","headRefName":"dev/2","baseRefName":"dev/1","headRefOid":"abc","labels":[{"name":"x"}],"body":"Fixes #7\n\nDepends on #1 and api#4\n- depends on: other/repo#3"}]' ;;
@@ -3985,7 +3771,7 @@ esac`)
 // line of its description names, in the team's repositories; nothing further down counts.
 func TestAPullRequestIsForTheIssuesItNames(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app, o/api\n---\ndev\n")
 	fakeGh(t, `case "$*" in
 *"pr list"*) echo '[{"number":2,"title":"fix: it (#9 step 2)","body":"Part of api#4, see https://github.com/o/app/issues/5#issuecomment-1, [#7](https://github.com/o/api/issues/7) and https://github.com/o/app/pull/6\n\nAlso #8","closingIssuesReferences":[{"number":3,"repository":{"name":"api","owner":{"login":"o"}}},{"number":1,"repository":{"name":"repo","owner":{"login":"other"}}}]}]' ;;
@@ -4206,7 +3992,7 @@ func TestWhatAnAgentCannotUseIsFreeForOneWhoseShareIsUsed(t *testing.T) {
 	shift("weekly", 24*time.Hour, 0.5) // due again in 6 days: after the pool fills up
 	shift("fresh", 2*time.Hour, 0.2)   // one shift: too few to judge
 	team = open(t, root)
-	s := team.schedule(now, u, nil)
+	s := team.schedule(now, u)
 	if c := s.canUse["weekly"]; c < 0.62 || c > 0.63 || !strings.Contains(s.canWhy["weekly"], "1 more shift") {
 		t.Fatalf("weekly keeps one shift at its recent pace, 0.625%%: %v %q", c, s.canWhy["weekly"])
 	}
@@ -4223,7 +4009,7 @@ func TestWhatAnAgentCannotUseIsFreeForOneWhoseShareIsUsed(t *testing.T) {
 
 	// an agent that runs after another's shifts keeps all it has left
 	write(t, filepath.Join(root, "agents", "weekly.md"), "---\nenabled: true\npriority: 1\nevery: 7d\nafter: dev\nweight: 50\n---\nweekly\n")
-	s = open(t, root).schedule(now, u, nil)
+	s = open(t, root).schedule(now, u)
 	s.asked["dev"] = true
 	if c := s.canUse["weekly"]; c < 4.49 || c > 4.51 || s.free > 0.5 {
 		t.Fatalf("weekly runs after dev and keeps its 4.5%%: %v, free %v", c, s.free)
@@ -4238,13 +4024,13 @@ func TestWhatAnAgentCannotUseIsFreeForOneWhoseShareIsUsed(t *testing.T) {
 	if err := team.PauseAgent("weekly"); err != nil {
 		t.Fatal(err)
 	}
-	if s = open(t, root).schedule(now, u, nil); s.canUse["weekly"] != 0 || s.free < 3.89 || s.free > 3.91 {
+	if s = open(t, root).schedule(now, u); s.canUse["weekly"] != 0 || s.free < 3.89 || s.free > 3.91 {
 		t.Fatalf("paused, weekly frees all: %v, free %v", s.canUse["weekly"], s.free)
 	}
 
 	// the team pool stays the only hard limit
 	write(t, filepath.Join(root, "rota.conf"), "team_pct: 4.3\npacing: weekly\ntimezone: UTC\nusage: off\n")
-	s = open(t, root).schedule(now, u, nil)
+	s = open(t, root).schedule(now, u)
 	s.asked["dev"] = true
 	if ok, why := s.eligible(open(t, root).Agent("dev")); ok || !strings.HasPrefix(why, "team pool") {
 		t.Fatalf("the pool is used up: %v %q", ok, why)
@@ -4272,7 +4058,7 @@ func TestAShiftWithoutTokensKeepsWhatItMeasured(t *testing.T) {
 // no agent. What narrows and orders it is kept.
 func TestTheIssuesTabListsOpenIssues(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nlabels: priority:high B60205 Fix first; priority:low C2E0C6 Fix last; rota:needs-rollout F9D0C4 🚀 Waits for a step by the human\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: priority:high B60205 Fix first; priority:low C2E0C6 Fix last; rota:needs-rollout F9D0C4 🚀 Waits for a step by the human\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app, o/api\n---\ndev\n")
 	team := open(t, root)
 	day := func(d int) time.Time { return time.Date(2026, 11, d, 9, 0, 0, 0, time.UTC) }
@@ -4345,7 +4131,7 @@ func TestTheOrganizerReadsAnAgentsChangedFileWhileItWaits(t *testing.T) {
 	prev := waitSlice
 	t.Cleanup(func() { waitSlice = prev })
 	waitSlice = 100 * time.Millisecond
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntick_minutes: 60\nclaude_bin: "+fakeClaude(t, root, "")+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntick_minutes: 60\nclaude_bin: "+fakeClaude(t, root, "")+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: false\n---\nalpha\n")
 	stop := organize(t, root)
 	defer stop()
@@ -4354,49 +4140,11 @@ func TestTheOrganizerReadsAnAgentsChangedFileWhileItWaits(t *testing.T) {
 	waitFor(t, "alpha's shift", func() bool { return len(open(t, root).Runs) == 1 })
 }
 
-// Hosts join where listen and listen_port say, as they change while the organizer runs, and
-// cannot join once listen is off.
-func TestHostsJoinWhereTheSettingsSayAsTheyChange(t *testing.T) {
-	root := t.TempDir()
-	prev := waitSlice
-	t.Cleanup(func() { waitSlice = prev })
-	waitSlice = 100 * time.Millisecond
-	free := func() int {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer ln.Close()
-		return ln.Addr().(*net.TCPAddr).Port
-	}
-	open := func(port int) bool {
-		c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), time.Second)
-		if err == nil {
-			c.Close()
-		}
-		return err == nil
-	}
-	a, b := free(), free()
-	conf := func(listen string, port int) {
-		write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nlisten: %s\nlisten_port: %d\ncommit: false\nsync_repos: false\nclaude_bin: /nonexistent\n", listen, port))
-	}
-	conf("127.0.0.1", a)
-	stop := organize(t, root)
-	defer stop()
-	waitFor(t, "hosts may join on the first port", func() bool { return open(a) })
-	time.Sleep(20 * time.Millisecond) // a new modification time
-	conf("127.0.0.1", b)
-	waitFor(t, "on the second port, and no longer on the first", func() bool { return open(b) && !open(a) })
-	time.Sleep(20 * time.Millisecond)
-	conf("off", b)
-	waitFor(t, "nowhere once listen is off", func() bool { return !open(b) && !open(a) })
-}
-
 // Saves that come at once, from the pages and the console, keep each other's changes, and a
 // reader never sees rota.conf half written.
 func TestSettingsSavedAtOnceKeepEachOther(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nweb: tailscale\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nweb: tailscale\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	team := open(t, root)
 	var wg sync.WaitGroup
@@ -4450,7 +4198,7 @@ func TestANewRotaStopsTheRunningShiftBetweenItsSteps(t *testing.T) {
 	t.Cleanup(func() { selfSettle, updateGrace = prevSettle, prevGrace })
 	selfSettle = 10 * time.Millisecond
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	team := open(t, root)
 	o := &organizer{Config: team.Config, self: watchSelf(exe), monitor: monitor{Config: team.Config, started: time.Now(), lastShift: map[string]time.Time{}}}
 	var causes []error
@@ -4523,7 +4271,7 @@ func TestAShiftStoppedForAnUpdateResumes(t *testing.T) {
 	root := t.TempDir()
 	claude := filepath.Join(root, "claude")
 	os.WriteFile(claude, []byte("#!/bin/bash\nread -r prompt\n"+`echo '{"type":"system","subtype":"init","session_id":"sess-u"}'; sleep 30`+"\n"), 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+claude+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nclaude_bin: "+claude+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
@@ -4549,7 +4297,7 @@ func TestToolCallsKeepTheirIDs(t *testing.T) {
 // A dry run shows the role as the shift gets it, its placeholders filled in, so it can be checked.
 func TestADryRunShowsTheRoleFilledIn(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nYou are {agent}; reports go in {root}/reports/{agent}/.\n")
 	team := open(t, root)
 	out := captureStdout(t, func() {
@@ -4583,7 +4331,7 @@ func TestThePoolCountsFromClaudesReset(t *testing.T) {
 		{Time: week.Add(91 * time.Hour), Agent: "triage", Status: "ok"}, // no reading: no reset
 	}
 	now := week.Add(95 * time.Hour)
-	s := team.schedule(now, &Usage{Weekly: 17, ResetsAt: ends, Read: now}, nil)
+	s := team.schedule(now, &Usage{Weekly: 17, ResetsAt: ends, Read: now})
 	if s.used != 17 || s.usedBy["developer"] != 10 || s.stat(team.Agent("developer")).Pct != 10 || s.stat(team.Agent("triage")).Pct != 7 {
 		t.Fatalf("counted from the reset: pool %v, developer %v/%v, triage %v", s.used, s.usedBy["developer"], s.stat(team.Agent("developer")).Pct, s.stat(team.Agent("triage")).Pct)
 	}
@@ -4591,13 +4339,13 @@ func TestThePoolCountsFromClaudesReset(t *testing.T) {
 		t.Fatalf("the week ends when Claude says (%v), counted since the reset (%v)", s.periodEnd(), team.status(s).WeekSince)
 	}
 	// a reset since the last shift: only the reading says so, and nothing before it counts
-	s = team.schedule(now, &Usage{Weekly: 2, ResetsAt: ends, Read: now}, nil)
+	s = team.schedule(now, &Usage{Weekly: 2, ResetsAt: ends, Read: now})
 	if s.used != 0 {
 		t.Fatalf("a reset after the last shift: %v counted", s.used)
 	}
 	// no early reset: the whole week counts, from the reading the week's own reset shows in
 	team.Runs = team.Runs[:4]
-	if s = team.schedule(now, &Usage{Weekly: 58, ResetsAt: ends, Read: now}, nil); s.used != 56 || !s.from.Equal(week.Add(time.Hour)) {
+	if s = team.schedule(now, &Usage{Weekly: 58, ResetsAt: ends, Read: now}); s.used != 56 || !s.from.Equal(week.Add(time.Hour)) {
 		t.Fatalf("no reset this week: %v counted from %v", s.used, s.from)
 	}
 }

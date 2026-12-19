@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// The schedule decides who may start a shift now. An agent may when it is enabled, its host
-// is ready, it is due (its interval since its last run, or retry backoff after a failed
-// attempt, or asked to run now), it is inside its hours, and the team pool has room. Of
+// The schedule decides who may start a shift now. An agent may when it is enabled, it is due
+// (its interval since its last run, or retry backoff after a failed attempt, or asked to run
+// now), it is inside its hours, and the team pool has room. Of
 // those, the one that has waited longest starts, since it came due or was asked for: a queue
 // without one, where an agent waits once, however often it is asked for, and goes to the back
 // when its shift starts. Agents that began waiting at once go by priority; an agent in hours
@@ -26,9 +26,8 @@ type schedule struct {
 	now        time.Time
 	usage      *Usage // what Claude reports now; without it the pool cannot be enforced
 	week       time.Time
-	limit      time.Time // while Claude's usage limit is reached: when it resets (limit.go)
-	from       time.Time // when the week's count began: week, or when Claude reset its count since (countFrom)
-	hosts      map[string]HostState
+	limit      time.Time       // while Claude's usage limit is reached: when it resets (limit.go)
+	from       time.Time       // when the week's count began: week, or when Claude reset its count since (countFrom)
 	asked      map[string]bool // asked to run now
 	askedAt    map[string]time.Time
 	byHand     map[string]bool // of those, the ones the human asked for: they go first
@@ -64,13 +63,10 @@ type Stats struct {
 	LastAttempt time.Time
 }
 
-func (t *Team) schedule(now time.Time, u *Usage, hosts []HostState) *schedule {
-	s := &schedule{Team: t, now: now.In(t.Zone.Location), usage: u, hosts: map[string]HostState{}, asked: t.Asked(), askedAt: t.askedAt(), byHand: t.askedByHand(), paused: t.PausedAgents(),
+func (t *Team) schedule(now time.Time, u *Usage) *schedule {
+	s := &schedule{Team: t, now: now.In(t.Zone.Location), usage: u, asked: t.Asked(), askedAt: t.askedAt(), byHand: t.askedByHand(), paused: t.PausedAgents(),
 		quota: map[string]float64{}, usedBy: map[string]float64{}, again: map[string]bool{}, stats: map[string]Stats{},
 		canUse: map[string]float64{}, canWhy: map[string]string{}}
-	for _, h := range hosts {
-		s.hosts[h.Name] = h
-	}
 	s.week = weekStart(t.Config, s.now, u)
 	s.from = countFrom(s.week, t.Runs, u)
 	s.limit = t.limitHold(s.now)
@@ -412,46 +408,6 @@ func (s *schedule) poolHold(a *Agent) string {
 	return ""
 }
 
-// hostReady says whether the agent's host (or, for any, one host) is online and has what
-// the agent needs.
-func (s *schedule) hostReady(a *Agent) (bool, string) {
-	check := func(h HostState) string {
-		if !h.Online {
-			return "offline"
-		}
-		if m := append(append([]string{}, h.Problems...), missingGh(h.Caps, []string{a.GhUser})...); len(m) > 0 {
-			return "lacks " + strings.Join(m, ", ")
-		}
-		return ""
-	}
-	if a.Host != "any" {
-		h, known := s.hosts[a.Host]
-		if !known {
-			return false, "host " + a.Host + " never paired"
-		}
-		if why := check(h); why != "" {
-			return false, "host " + a.Host + " " + why
-		}
-		return true, ""
-	}
-	var names, reasons []string
-	for name := range s.hosts {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		why := check(s.hosts[name])
-		if why == "" {
-			return true, ""
-		}
-		reasons = append(reasons, name+" "+why)
-	}
-	if len(names) == 0 {
-		return false, "no host joined"
-	}
-	return false, "no host ready: " + strings.Join(reasons, "; ")
-}
-
 // eligible says whether the agent may start a shift now, and if not, why: the reason given
 // is the longest wait.
 func (s *schedule) eligible(a *Agent) (bool, string) {
@@ -463,11 +419,6 @@ func (s *schedule) eligible(a *Agent) (bool, string) {
 	}
 	if !s.limit.IsZero() { // Claude would refuse it, the human's request too
 		return false, "Claude's usage limit is reached; it resets at " + s.limit.Local().Format("Mon 15:04")
-	}
-	if a.Host != "" {
-		if ok, why := s.hostReady(a); !ok {
-			return false, why
-		}
 	}
 	if s.idle(a) && a.Manual {
 		return false, manualWait
@@ -558,18 +509,13 @@ func (s *schedule) waitsOn(b *Agent, name string, seen map[string]bool) bool {
 }
 
 // nextRun is the earliest moment the agent could start again, or a note when that is not
-// a time: "next tick", "disabled", "when host linux1 joins".
+// a time: "next tick", "disabled", "when resumed".
 func (s *schedule) nextRun(a *Agent) (time.Time, string) {
 	if !a.Enabled {
 		return time.Time{}, "disabled"
 	}
 	if s.paused[a.Name] && !s.byHand[a.Name] {
 		return time.Time{}, "when resumed"
-	}
-	if a.Host != "" {
-		if ok, why := s.hostReady(a); !ok {
-			return time.Time{}, "when " + strings.TrimPrefix(why, "no host ready: ")
-		}
 	}
 	if s.idle(a) && a.Manual {
 		return time.Time{}, manualNext

@@ -651,7 +651,7 @@ func (c *console) openAgent(name string) {
 }
 
 // statusHead is the top of the status page: the organizer, the running shift, Claude's
-// windows, the team pool, hosts and who is next. rota status prints it too.
+// windows, the team pool and who is next. rota status prints it too.
 func (p palette) statusHead(st core.Status, paused bool, w int, console bool) []string {
 	label := func(s string) string { return sty(p.Muted(), fmt.Sprintf("%-11s", s)) }
 	org := sty(p.OK(), "● running") + sty(p.Muted(), " since "+st.StartedAt.Local().Format("Mon 15:04"))
@@ -671,7 +671,7 @@ func (p palette) statusHead(st core.Status, paused bool, w int, console bool) []
 	}
 	out := []string{label("Organizer") + org}
 	if r := st.Running; r != nil {
-		out = append(out, label("Shift")+sty(p.Head(), "▸ "+r.Agent)+sty(p.Muted(), fmt.Sprintf(" on %s · %d min · ", r.Host, int(time.Since(r.Since).Minutes())))+r.Live)
+		out = append(out, label("Shift")+sty(p.Head(), "▸ "+r.Agent)+sty(p.Muted(), fmt.Sprintf(" · %d min · ", int(time.Since(r.Since).Minutes())))+r.Live)
 	}
 	switch u := st.Usage; {
 	case u != nil:
@@ -710,11 +710,6 @@ func (p palette) statusHead(st core.Status, paused bool, w int, console bool) []
 	} else {
 		out = append(out, label("Team pool")+sty(p.Muted(), "not enforced without Claude usage data"))
 	}
-	var hosts []string
-	for _, h := range st.Hosts {
-		hosts = append(hosts, h.String())
-	}
-	out = append(out, label("Hosts")+or(strings.Join(hosts, " · "), sty(p.Muted(), "none joined")))
 	next := sty(p.Muted(), "nobody is ready")
 	if st.Next != "" {
 		next = sty(bold, st.Next) + sty(p.Muted(), " is ready")
@@ -827,7 +822,7 @@ func (p palette) agentTable(st core.Status, w int) []string {
 // latest shifts.
 func (p palette) activity(t *core.Team, st core.Status, w, h int) []string {
 	if r := st.Running; r != nil {
-		out := []string{p.section("Live", r.Agent+" on "+r.Host+" · o opens the transcript", w)}
+		out := []string{p.section("Live", r.Agent+" · o opens the transcript", w)}
 		if trs := t.Transcripts(r.Agent); len(trs) > 0 {
 			events, _ := core.ReadEvents(trs[0].Path)
 			lines, _ := p.transcript(events[max(0, len(events)-40):], w, false)

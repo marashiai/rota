@@ -63,7 +63,7 @@ Check each item yourself and report the result in one short list.
 | Go, only to build from source: not on an Apple Silicon Mac | `go version` | macOS: `brew install go`; Linux: the distribution's package or go.dev/dl. Go fetches the exact version this repository needs by itself |
 | git | `git --version` | `brew install git` or the distribution's package |
 | GitHub CLI, logged in | `gh auth status` | `brew install gh`, then `gh auth login` |
-| Tailscale (optional) | `tailscale status` (on macOS, when `tailscale` is not on the PATH: `/Applications/Tailscale.app/Contents/MacOS/Tailscale status`) | Only needed to manage the team from a phone or another computer, or to let other machines run shifts. Don't install it now: step 4 asks whether they want that |
+| Tailscale (optional) | `tailscale status` (on macOS, when `tailscale` is not on the PATH: `/Applications/Tailscale.app/Contents/MacOS/Tailscale status`) | Only needed to manage the team from a phone or another computer. Don't install it now: step 4 asks whether they want that |
 
 The agents act on GitHub as a `gh` login on this machine. If the person has more than one, ask which
 one the agents should use; that account opens the issues and pull requests. When it is not the active
@@ -255,7 +255,7 @@ by uncommenting or editing those lines, not by adding duplicates.
   machine's; `hours` are read in it.
 - `clone_cmd` only if `gh repo clone` did not work in step 3: `clone_cmd: git clone git@<alias>:{repo}.git {dir}`.
 - `web: tailscale` when they chose remote access.
-- `web_port: 7901` (or another free port) and `listen: off` when something already answers on port
+- `web_port: 7901` (or another free port) when something already answers on port
   7900 (`curl -s -o /dev/null http://127.0.0.1:7900/` succeeds): another rota runs on this machine,
   perhaps another user's, and this team's inbox would otherwise open that one's.
 - The team's labels. Every team needs the three priority labels: the scouts put one on each issue.

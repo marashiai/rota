@@ -41,10 +41,9 @@ func team(t *testing.T) (root string, srv *httptest.Server) {
 		`echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}'`+"\n"+
 		`printf '{"type":"result","subtype":"success","is_error":false,"result":"ran in %s","num_turns":3,"session_id":"s1","usage":{}}' "$PWD"`+"\n")
 	os.Chmod(stub, 0o755)
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\nowner: tester\ncommit: false\nsync_repos: false\nclaude_bin: "+stub+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\nowner: tester\ncommit: false\nsync_repos: false\nclaude_bin: "+stub+"\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\nweight: 3\n---\nAlpha fixes **bugs**.\n")
 	write(t, filepath.Join(root, "inbox", "gone.json"), `[{"id":"g1","at":"2026-10-29T10:00:00Z","from":"human","text":"a note for a removed agent"}]`)
-	write(t, filepath.Join(root, "hosts.json"), `{"linux1":{"hash":"x"}}`)
 	write(t, filepath.Join(root, "journal", "2026-10-27.md"), "# Weekly\n\n| agent | weight |\n|---|---|\n| alpha | 3 |\n\n- keep `alpha`\n")
 	tm, err := core.Open(root, "rota.conf")
 	if err != nil {
@@ -462,7 +461,7 @@ func TestATranscriptStillRunsAfterAResult(t *testing.T) {
 	if run.Running || run.Status != "unfinished" {
 		t.Fatalf("no organizer runs it, so its result ended it: %+v", run)
 	}
-	b, _ := json.Marshal(core.Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &core.Running{Agent: "beta", Host: "local", Since: start}})
+	b, _ := json.Marshal(core.Status{Time: time.Now(), Pid: os.Getpid(), StartedAt: time.Now(), Running: &core.Running{Agent: "beta", Since: start}})
 	write(t, filepath.Join(root, ".state.json"), string(b))
 	organizerAnswers(t, root)
 	json.Unmarshal([]byte(get(t, srv, "/api/run?id="+url.QueryEscape(id))), &run)
@@ -775,7 +774,7 @@ func TestThePagesControlTheTeam(t *testing.T) {
 func TestTheTeamsRepositoriesAreEditedInSettings(t *testing.T) {
 	root, srv := team(t)
 	conf := filepath.Join(root, "rota.conf")
-	write(t, conf, "usage: off\nlisten: off\ncommit: false\ndefault_repos: o/app, o/web       # owner/name, comma separated\n")
+	write(t, conf, "usage: off\ncommit: false\ndefault_repos: o/app, o/web       # owner/name, comma separated\n")
 	write(t, filepath.Join(root, "agents", "beta.md"), "---\nrepos: o/own\n---\nBeta.\n")
 	bin, log := t.TempDir(), filepath.Join(root, "gh.log")
 	write(t, filepath.Join(bin, "gh"), "#!/bin/bash\necho \"$*\" >> "+log+"\n"+`case "$3" in
@@ -1226,7 +1225,7 @@ func TestThePagesFollowTheirSettings(t *testing.T) {
 		return err == nil && resp.StatusCode == 200
 	}
 	conf := func(webMode string, port int) {
-		write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nlisten: off\nweb: %s\nweb_port: %d\n", webMode, port))
+		write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nweb: %s\nweb_port: %d\n", webMode, port))
 		time.Sleep(20 * time.Millisecond) // the next change has another modification time
 	}
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
@@ -1291,7 +1290,7 @@ esac
 `)
 	os.Chmod(filepath.Join(bin, "tailscale"), 0o755)
 	t.Setenv("PATH", bin)
-	write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nlisten: off\nweb: local\nweb_port: %d\n", port))
+	write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nweb: local\nweb_port: %d\n", port))
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -1332,7 +1331,7 @@ esac
 `)
 	os.Chmod(filepath.Join(bin, "tailscale"), 0o755)
 	t.Setenv("PATH", bin)
-	write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nlisten: off\nweb: local\nweb_port: %d\n", port))
+	write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nweb: local\nweb_port: %d\n", port))
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	var mu sync.Mutex
 	var said []string
@@ -1387,7 +1386,7 @@ esac
 `)
 	os.Chmod(filepath.Join(bin, "tailscale"), 0o755)
 	t.Setenv("PATH", bin)
-	write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nlisten: off\nweb: local\nweb_port: %d\n", port))
+	write(t, filepath.Join(root, "rota.conf"), fmt.Sprintf("usage: off\nweb: local\nweb_port: %d\n", port))
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: true\n---\nalpha\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

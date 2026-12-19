@@ -32,7 +32,7 @@ func organizerAnswers(t *testing.T, c *Config) {
 func doorTeam(t *testing.T) *Team {
 	t.Helper()
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "release.md"), "---\nenabled: true\nmanual: true\n---\nrelease\n")
 	write(t, filepath.Join(root, "agents", "idle.md"), "---\nenabled: false\n---\nidle\n")
 	return open(t, root)
@@ -153,7 +153,7 @@ func TestASilentOrganizerIsStale(t *testing.T) {
 // A team folder deep in the file system still has a socket: elsewhere, the same for every process.
 func TestALongTeamFolderHasItsSocketElsewhere(t *testing.T) {
 	root := filepath.Join(t.TempDir(), strings.Repeat("a-team-folder-far-down-", 6))
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	team := open(t, root)
 	p := team.sockPath()
 	if len(p) > sockMax || strings.HasPrefix(p, root) {
@@ -180,7 +180,7 @@ func TestALongTeamFolderHasItsSocketElsewhere(t *testing.T) {
 // until it has ended, and its socket goes with it.
 func TestStoppingTheOrganizerAtItsDoor(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nweb: off\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nweb: off\n")
 	write(t, filepath.Join(root, "agents", "alpha.md"), "---\nenabled: false\n---\nalpha\n")
 	team := open(t, root)
 	ctxDone := make(chan error, 1)

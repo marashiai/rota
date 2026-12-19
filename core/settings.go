@@ -48,10 +48,6 @@ type Config struct {
 	ReportModel   string  `key:"report_model" default:"sonnet" suggest:"haiku|sonnet|opus|off" help:"the model that rewrites your report into a short executive summary when a shift ends with something you should know; off: the report lists what each shift said"`
 	ChatModel     string  `key:"chat_model" default:"sonnet" suggest:"haiku|sonnet|opus|off" help:"the model of the Team in the chat, which answers you about the team and proposes changes you apply; off: no Team, only the agents at work"`
 
-	Listen     string `key:"listen" default:"tailscale" suggest:"tailscale|off|127.0.0.1" section:"Hosts" help:"where hosts may join: tailscale (this machine's Tailscale address), off, or an IP"`
-	ListenPort int    `key:"listen_port" default:"7800"`
-	WorkerName string `key:"worker_name" help:"the name this machine joins under; empty: its hostname"`
-
 	Web     Pages `key:"web" default:"local" suggest:"local|tailscale|off" section:"Web pages" help:"where rota start serves the pages: local (this machine only, as 127.0.0.1 is), tailscale (also at this machine's Tailscale address, for your phone and other devices), or off; never at another address, where anyone on that network could read and use them, as there is no login; anyone on your tailnet can use them; rota web serves them while it is off"`
 	WebPort int   `key:"web_port" default:"7900"`
 
@@ -110,8 +106,7 @@ type Agent struct {
 	DisallowedTools string `key:"disallowed_tools" label:"Disallowed tools"`
 	ExtraArgs       Words  `key:"extra_args" label:"Extra claude args" help:"space separated"`
 
-	Host         string `key:"host" suggest:"|any" section:"Where it works" label:"Host" help:"where shifts run: empty is this machine, any is any joined host, or a host's name"`
-	GhUser       string `key:"gh_user" label:"GitHub account" help:"the gh login shifts act as, on the machine that runs them"`
+	GhUser       string `key:"gh_user" section:"Where it works" label:"GitHub account" help:"the gh login its shifts act as"`
 	Repos        List   `key:"repos" label:"Repositories" help:"owner/name, comma separated; cloned into its work folder"`
 	AssignedOnly bool   `key:"assigned_only" default:"true" label:"Only the owner's work" help:"it changes only the issues, pull requests and branches that are the owner's, and its triggers and notes leave the rest out; off: it may work on any in its repositories, whoever they are assigned to, and its triggers reach it for all of them. What it opens is assigned to the owner either way"`
 	DiskGB       int    `key:"disk_gb" default:"100" check:">=0" label:"Disk cap" help:"the most its work folder may hold, in GB, as measured after each shift: over it, its next shift frees its own unused files first, or asks you for more; 0: no cap"`
@@ -279,18 +274,6 @@ var checks = map[string]func(string) error{
 		}
 		return nil
 	},
-	"worker_name": func(v string) error {
-		if v != "" && !hostName.MatchString(v) {
-			return errors.New("letters, digits, . _ - only")
-		}
-		return nil
-	},
-	"host": func(v string) error {
-		if v != "" && v != "local" && v != "any" && !hostName.MatchString(v) {
-			return errors.New("local, any or a host name")
-		}
-		return nil
-	},
 	"hold_label": func(v string) error {
 		if strings.ContainsAny(v, " \t") {
 			return errors.New("one label name, without spaces")
@@ -298,8 +281,6 @@ var checks = map[string]func(string) error{
 		return nil
 	},
 }
-
-var hostName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$`)
 
 // apply sets the key=value pairs of a file into v: a wrong value is an error, an unknown key
 // (a typo) a warning.
@@ -430,18 +411,6 @@ func (c *Config) Rel(path string) string {
 	return path
 }
 
-// Worker is the name this machine joins under.
-func (c *Config) Worker() string {
-	if c.WorkerName != "" {
-		return c.WorkerName
-	}
-	h, _ := os.Hostname()
-	if h, _, _ = strings.Cut(h, "."); hostName.MatchString(h) {
-		return h
-	}
-	return "host"
-}
-
 // loadAgent reads agents/<name>.md over the team's agent defaults.
 func loadAgent(c *Config, path string) (*Agent, error) {
 	b, err := os.ReadFile(path)
@@ -468,9 +437,6 @@ func parseAgent(c *Config, path string, b []byte) (*Agent, error) {
 	}
 	if a.Warnings, err = apply(&a, AgentFields, kv, c.Rel(path)); err != nil {
 		return nil, err
-	}
-	if a.Host == "local" {
-		a.Host = ""
 	}
 	a.Role = strings.TrimSpace(body)
 	a.WorkDir, a.EnvFile = filepath.Join(workDir, a.Name), filepath.Join(secretsDir, a.Name+".env")

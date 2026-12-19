@@ -452,7 +452,7 @@ func shortStatus(s string) string {
 
 // ---- markdown and transcripts ----
 
-var journalHead = regexp.MustCompile(`^(\d\d:\d\d) (\S+) on (\S+) \| (.*)$`)
+var journalHead = regexp.MustCompile(`^(\d\d:\d\d) (\S+) (?:on \S+ )?\| (.*)$`) // "on <host>": an entry from before v0.1.56
 
 func (p palette) spans(text, base string) []span {
 	var out []span
@@ -561,10 +561,10 @@ func (p palette) mute(l string) string {
 	return on + strings.ReplaceAll(l, "\x1b[0m", "\x1b[0m"+on) + "\x1b[0m"
 }
 
-// entry is a journal entry's heading: "05:00 errors on local | 0.0% of the team pool | ...".
+// entry is a journal entry's heading: "05:00 errors | 0.0% of the team pool | ...".
 func (p palette) entry(m []string, w int) []string {
-	sp := []span{{m[1] + " ", p.Head()}, {m[2], bold}, {" on " + m[3], p.Muted()}}
-	for _, part := range strings.Split(m[4], " | ") {
+	sp := []span{{m[1] + " ", p.Head()}, {m[2], bold}}
+	for _, part := range strings.Split(m[3], " | ") {
 		if part = strings.TrimSpace(part); strings.HasPrefix(part, "log ") {
 			continue
 		}
@@ -577,7 +577,7 @@ func (p palette) entry(m []string, w int) []string {
 	return wrap(sp, w, sty(p.Accent(), "▌ "), sty(p.Accent(), "▌ "))
 }
 
-var statuses = []string{"timeout", "stopped", "interrupted", "failed", "lost", "busy", "no-json", "pool", "hours"}
+var statuses = []string{"timeout", "stopped", "interrupted", "failed", "no-json", "pool", "hours"}
 
 func (p palette) table(rows [][]string, w int) []string {
 	n := 0

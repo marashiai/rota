@@ -224,7 +224,7 @@ func TestAShiftReadsAndAnswersTheHumansMessages(t *testing.T) {
 	defer func(d time.Duration) { steerEvery = d }(steerEvery)
 	steerEvery = 50 * time.Millisecond
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlisten: off\ncommit: false\nsync_repos: false\ntriage_model: off\nreport_model: off\nclaude_bin: "+filepath.Join(root, "claude")+"\n")
+	write(t, filepath.Join(root, "rota.conf"), "usage: off\ncommit: false\nsync_repos: false\ntriage_model: off\nreport_model: off\nclaude_bin: "+filepath.Join(root, "claude")+"\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nuntil_done: true\nrepos: o/backend\n---\ndev\n")
 	team := open(t, root)
 	id, err := team.SendMessage("dev", "", "Rebase #7.", "")

@@ -243,7 +243,7 @@ func (t *Team) AddressOf(agent, ref string) Address {
 const addressMax = 30
 
 var (
-	journalSection = regexp.MustCompile(`^## \d\d:\d\d (\S+) on `)
+	journalSection = regexp.MustCompile(`^## \d\d:\d\d (\S+) (?:on \S+ )?\|`) // "on <host>": an entry from before v0.1.56
 	refMention     = regexp.MustCompile(`github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(?:pull|issues)/(\d+)|([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)#(\d+)`)
 	fullRefOnly    = regexp.MustCompile(`^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)$`)
 )
@@ -721,7 +721,6 @@ var steerEvery = 2 * time.Second
 type steering struct {
 	t     *Team
 	agent string
-	talks bool            // a shift on this machine: the human talks with it in the chat (talk.go)
 	read  map[string]bool // the notes the shift was briefed with
 	mu    sync.Mutex
 	sent  []batch // sent, not yet taken
@@ -763,10 +762,7 @@ func (s *steering) lookLocked(send func(string) bool) (quietLine bool) {
 		return false
 	}
 	defer unlock()
-	var tk chatTalk
-	if s.talks {
-		tk = s.t.loadTalk(s.agent)
-	}
+	tk := s.t.loadTalk(s.agent)
 	now := time.Now()
 	quiet := tk.quiet(now, s.t.talkQuiet())
 	if quiet {
@@ -802,11 +798,8 @@ func (s *steering) lookLocked(send func(string) bool) (quietLine bool) {
 	}
 	if len(b.notes) > 0 {
 		b.text = s.t.NotesText(b.notes)
-		switch chat := len(chatIDs(b.notes)) > 0; {
-		case chat && s.talks: // the human's first words: what to do now
+		if len(chatIDs(b.notes)) > 0 { // the human's first words: what to do now
 			b.text += "\n" + talkBegins + "\n"
-		case chat: // on another machine: how to answer them
-			b.text += "\n" + chatAway + "\n"
 		}
 		s.sent = append(s.sent, b) // before it is sent: claude may echo it at once
 	}
@@ -816,7 +809,7 @@ func (s *steering) lookLocked(send func(string) bool) (quietLine bool) {
 			s.mu.Lock()
 			s.sent = slices.DeleteFunc(s.sent, func(x batch) bool { return x.notes[0].ID == b.notes[0].ID })
 			s.mu.Unlock()
-		} else if chat := chatIDs(b.notes); s.talks && len(chat) > 0 { // the human talks to it: a talk begins
+		} else if chat := chatIDs(b.notes); len(chat) > 0 { // the human talks to it: a talk begins
 			tk = chatTalk{Open: true, Since: now, Last: now, Opening: chat, Heard: tk.Heard}
 			changed = true
 		}
@@ -859,7 +852,7 @@ func (s *steering) taken(text string) {
 	if err := s.t.dropNotes(s.agent, ids(read)); err != nil {
 		fmt.Fprintln(os.Stderr, "warn: the notes the shift read stay in its inbox:", err)
 	}
-	if chat := chatIDs(read); s.talks && len(chat) > 0 {
+	if chat := chatIDs(read); len(chat) > 0 {
 		s.t.changeTalk(s.agent, func(tk *chatTalk) {
 			if tk.Open && len(tk.Opening) > 0 {
 				tk.Opening, tk.Last = slices.DeleteFunc(tk.Opening, func(id string) bool { return slices.Contains(chat, id) }), time.Now()

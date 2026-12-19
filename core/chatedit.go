@@ -179,7 +179,7 @@ func (t *Team) takeBackNote(a *Agent, old ChatMsg, answering, had bool) error {
 	}
 	tk, began := t.loadTalk(a.Name), t.shiftBegan(a.Name)
 	was := chatNoteID(old.ID)
-	if i := slices.IndexFunc(notes, func(x Note) bool { return x.ID == was }); i >= 0 && unread(a, notes[i], tk, began) {
+	if i := slices.IndexFunc(notes, func(x Note) bool { return x.ID == was }); i >= 0 && unread(notes[i], tk, began) {
 		if err := t.writeNotes(a.Name, slices.Delete(notes, i, i+1)); err != nil {
 			return err
 		}
@@ -202,7 +202,7 @@ func (t *Team) takeBackNote(a *Agent, old ChatMsg, answering, had bool) error {
 	if began.IsZero() {
 		return nil
 	}
-	if answering && a.Host == "" {
+	if answering {
 		tk.Stop = stopOn(tk, a.Name, []ChatMsg{old})
 	}
 	if tk.Open { // rota listen brings it, as the human's next words in the talk
@@ -261,13 +261,12 @@ func (c *Config) shiftBegan(agent string) time.Time {
 
 // unread says whether the human's words from the chat, a note in the agent's inbox, have not reached
 // its shift: none runs, and its next reads them; or its shift here has not been sent them: they came
-// after it began, and are not on their way to it as a talk's first words. A shift on another machine
-// may have them on their way. Its inbox's lock is held.
-func unread(a *Agent, n Note, tk chatTalk, began time.Time) bool {
+// after it began, and are not on their way to it as a talk's first words. Its inbox's lock is held.
+func unread(n Note, tk chatTalk, began time.Time) bool {
 	switch {
 	case began.IsZero():
 		return true
-	case a.Host != "" || slices.Contains(tk.Opening, n.ID):
+	case slices.Contains(tk.Opening, n.ID):
 		return false
 	}
 	return n.At.After(began)
@@ -291,7 +290,7 @@ func (t *Team) stopAgent(a *Agent, asked []ChatMsg) (unreadIDs []string, err err
 	var reached []ChatMsg
 	for _, m := range asked {
 		id := chatNoteID(m.ID)
-		if i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == id }); i >= 0 && unread(a, notes[i], tk, began) {
+		if i := slices.IndexFunc(notes, func(n Note) bool { return n.ID == id }); i >= 0 && unread(notes[i], tk, began) {
 			notes, unreadIDs = slices.Delete(notes, i, i+1), append(unreadIDs, m.ID)
 			if n := len(tk.For); n > 0 {
 				tk.For = slices.DeleteFunc(tk.For, func(x Note) bool { return x.ID == id })
@@ -306,7 +305,7 @@ func (t *Team) stopAgent(a *Agent, asked []ChatMsg) (unreadIDs []string, err err
 			return nil, err
 		}
 	}
-	if len(reached) > 0 && !began.IsZero() && a.Host == "" {
+	if len(reached) > 0 && !began.IsZero() {
 		tk.Stop, talkChanged = stopOn(tk, a.Name, reached), true
 	}
 	if talkChanged {
@@ -347,7 +346,7 @@ func (t *Team) editNote(a *Agent, old, m ChatMsg, id string, answering, had bool
 	}
 	tk, began := t.loadTalk(a.Name), t.shiftBegan(a.Name)
 	n, was := Note{ID: id, At: m.At, From: "human", Text: chatNoteText(m, a.Name), Chat: true}, chatNoteID(old.ID)
-	if i := slices.IndexFunc(notes, func(x Note) bool { return x.ID == was }); i >= 0 && unread(a, notes[i], tk, began) {
+	if i := slices.IndexFunc(notes, func(x Note) bool { return x.ID == was }); i >= 0 && unread(notes[i], tk, began) {
 		notes[i] = n
 		talkChanged := false
 		for j := range tk.For {
@@ -372,7 +371,7 @@ func (t *Team) editNote(a *Agent, old, m ChatMsg, id string, answering, had bool
 	if began.IsZero() {
 		return nil
 	}
-	if answering && a.Host == "" {
+	if answering {
 		tk.Stop = stopOn(tk, a.Name, []ChatMsg{old})
 	}
 	if tk.Open { // rota listen brings them, as the human's next words in the talk
