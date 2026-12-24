@@ -36,7 +36,7 @@ type OpenPR struct {
 	Number int
 	Title  string
 	Name   string   // as agents name it: <name>#<n>, or <owner>/<name>#<n> when two repositories share the name
-	Depth  int      // how far it is indented: under the one open pull request it waits for, that one's depth + 1
+	Others bool     // it is not the team's: assigned to no one, or only to others
 	Waits  []string // the open pull requests it waits for, by Name: stacked on, or its description "Depends on"
 	Why    string   // why it is there, as the agent that ordered them said; "" when it did not order it
 	Marks  []Mark   // where it stands: its labels that have an emoji
@@ -45,6 +45,7 @@ type OpenPR struct {
 	own             []string // its own labels only
 	waits, answered bool     // the human waits on an agent's answer to their notes; an agent answered since they last looked
 	draft           bool     // an agent works on it: not for the human's review until it is ready
+	on, loop        []string // the open pull requests it waits for, by Ref; and those it would, but that wait for it too
 }
 
 // Mark is where a pull request stands, as the Reviews tab shows it: Name is short, for its filter.
@@ -100,9 +101,10 @@ func prLabels(it openItem, open openList) []string {
 // Ref is owner/name#n.
 func (p OpenPR) Ref() string { return p.Repo + "#" + strconv.Itoa(p.Number) }
 
-// ReviewQueue is the team's open pull requests, as GitHub last listed them, in the order the
-// human reviews them: the order an agent gave last (rota review-order), with every pull
-// request after the open ones it waits for, whatever that order says.
+// ReviewQueue is the open pull requests of the team's repositories, the team's own and the others
+// (Others), as GitHub last listed them, in the order the human reviews them: the order an agent
+// gave last (rota review-order), with every pull request after the open ones it waits for,
+// whatever that order says.
 type ReviewQueue struct {
 	PRs  []OpenPR
 	By   string    // the agent that ordered them; "" when none has
@@ -115,7 +117,7 @@ func QueueText(q ReviewQueue) string {
 	if q.By != "" {
 		how = "In the order " + q.By + " gave at " + q.Time.Local().Format("Mon 15:04")
 	}
-	return how + "; each after the open pull requests it waits for, and one that waits for only one indented under it."
+	return how + "; each after the open pull requests it waits for."
 }
 
 // ListFilter is what narrows a tab that lists open pull requests or issues: a repository
@@ -184,8 +186,7 @@ func (c *Config) SetListFilter(tab string, f ListFilter) error {
 }
 
 // Only is the queue narrowed to the pull requests of repo that carry a mark with the emoji mark
-// and every one of labels; "" for repo or mark keeps all. Narrowed, none is indented: what it
-// waits for may be left out, and its Waits still names it.
+// and every one of labels; "" for repo or mark keeps all.
 func (q ReviewQueue) Only(repo, mark string, labels ...string) ReviewQueue {
 	if repo == "" && mark == "" && len(labels) == 0 {
 		return q
@@ -193,7 +194,6 @@ func (q ReviewQueue) Only(repo, mark string, labels ...string) ReviewQueue {
 	out := ReviewQueue{By: q.By, Time: q.Time}
 	for _, pr := range q.PRs {
 		if matches(pr, repo, mark, labels) {
-			pr.Depth = 0
 			out.PRs = append(out.PRs, pr)
 		}
 	}
@@ -204,11 +204,12 @@ func (q ReviewQueue) Only(repo, mark string, labels ...string) ReviewQueue {
 // agent answered since the human last opened its review, and one that asks for their review
 // (carries reviewLabel itself; when the team has none, any open one) and is neither approved nor
 // waiting on an agent's answer to their notes. The labels of the issues it is for do not count. A
-// draft is none of them: an agent works on it, and it comes to the human once it is ready.
+// draft is none of them: an agent works on it, and it comes to the human once it is ready. Nor is
+// one that is not the team's.
 func (q ReviewQueue) ForYou(reviewLabel string) []OpenPR {
 	var out []OpenPR
 	for _, p := range q.PRs {
-		if p.draft {
+		if p.draft || p.Others {
 			continue
 		}
 		asks := reviewLabel == "" || hasLabel(p.own, reviewLabel)
@@ -333,9 +334,12 @@ func (t *Team) SetReviewOrder(agent string, entries []string) ([]string, error) 
 // ReviewQueue orders the open pull requests: each comes after every open pull request it
 // waits for, and is as urgent as the most urgent of those that wait for it; otherwise they
 // go by the agent's order, then by repository and oldest first. One that waits for a single
-// open pull request is indented under it; one that waits for more stands on its own, after
-// them all. A loop of waits is broken where it closes.
-func (t *Team) ReviewQueue() ReviewQueue {
+// open pull request comes right after it; one that waits for more, after them all. A loop of
+// waits is broken where it closes.
+func (t *Team) ReviewQueue() ReviewQueue { return t.reviewQueue(t.openWork()) }
+
+// reviewQueue is ReviewQueue of what open lists.
+func (t *Team) reviewQueue(open openList) ReviewQueue {
 	var o reviewOrder
 	if b, err := os.ReadFile(t.Path(queueFile)); err == nil {
 		json.Unmarshal(b, &o)
@@ -360,16 +364,16 @@ func (t *Team) ReviewQueue() ReviewQueue {
 		waits, kids []*node
 		waitedBy    []*node
 	}
-	repos, labels, open, seen := t.teamRepos(), t.Labels(), t.openWork(), t.seenReviews()
+	repos, labels, seen := t.teamRepos(), t.Labels(), t.seenReviews()
 	nodes := map[string]*node{}
 	heads := map[string]*node{} // "<repo> <branch>"
 	var all []*node
 	for repo, items := range open.Repos {
 		for n, it := range items {
-			if !it.PR || it.Others {
+			if !it.PR {
 				continue
 			}
-			pr := OpenPR{Repo: repo, Number: n, Title: it.Title, Name: shortRef(repos, repo) + "#" + strconv.Itoa(n)}
+			pr := OpenPR{Repo: repo, Number: n, Title: it.Title, Others: it.Others, Name: shortRef(repos, repo) + "#" + strconv.Itoa(n)}
 			pr.Why, pr.Marks, pr.Labels = why[pr.Ref()], marks(it, labels, t.ReviewLabel, seen[pr.Ref()]), prLabels(it, open)
 			pr.own, pr.waits, pr.answered, pr.draft = it.Labels, it.Talk.Waiting > 0, it.Talk.Answered.After(seen[pr.Ref()]), it.Draft
 			r, ok := rank[pr.Ref()]
@@ -406,8 +410,9 @@ func (t *Team) ReviewQueue() ReviewQueue {
 		state[nd] = 1
 		kept := nd.waits[:0]
 		for _, w := range nd.waits {
-			if state[w] == 1 {
-				continue // it closes a loop
+			if state[w] == 1 { // it closes a loop
+				nd.pr.loop = append(nd.pr.loop, w.pr.Ref())
+				continue
 			}
 			if state[w] == 0 {
 				visit(w)
@@ -457,16 +462,15 @@ func (t *Team) ReviewQueue() ReviewQueue {
 		}
 	}
 	q := ReviewQueue{By: o.By, Time: o.Time}
-	var emit func(nd *node, depth int)
-	emit = func(nd *node, depth int) {
-		nd.pr.Depth = depth
+	var emit func(nd *node)
+	emit = func(nd *node) {
 		for _, w := range nd.waits {
-			nd.pr.Waits = append(nd.pr.Waits, w.pr.Name)
+			nd.pr.Waits, nd.pr.on = append(nd.pr.Waits, w.pr.Name), append(nd.pr.on, w.pr.Ref())
 		}
 		q.PRs = append(q.PRs, nd.pr)
 		slices.SortFunc(nd.kids, before)
 		for _, k := range nd.kids {
-			emit(k, depth+1)
+			emit(k)
 		}
 	}
 	placed := map[*node]bool{}
@@ -481,7 +485,7 @@ func (t *Team) ReviewQueue() ReviewQueue {
 		nd := tops[i]
 		tops = slices.Delete(tops, i, i+1)
 		placed[nd] = true
-		emit(nd, 0)
+		emit(nd)
 	}
 	return q
 }

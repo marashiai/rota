@@ -73,7 +73,9 @@ func TestATeamWorksOnlyOnWhatIsAssignedToItsOwner(t *testing.T) {
 	}
 	var prs []int
 	for _, p := range team.ReviewQueue().PRs {
-		prs = append(prs, p.Number)
+		if !p.Others {
+			prs = append(prs, p.Number)
+		}
 	}
 	if !slices.Equal(issues, []int{4}) || !slices.Equal(prs, []int{1}) {
 		t.Fatalf("the team's issues and pull requests are the owner's: %v %v", issues, prs)

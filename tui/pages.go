@@ -193,7 +193,11 @@ func (c *console) paneKey(p *pane, k key) bool {
 
 // ---- a list on the left, the selected item on the right ----
 
-type item struct{ id, label string }
+// item is a line of the list. In a wide list, ref and says are columns of their own after the
+// label, tree is what hangs it under the ones above it, with under on the lines it goes on on, st
+// and saysSt the styles of label and says, and an item with no id is a blank line, which is never
+// selected.
+type item struct{ id, label, ref, says, tree, under, st, saysSt string }
 
 type browser struct {
 	name, empty string
@@ -203,6 +207,9 @@ type browser struct {
 	agent       func(c *console, id string) string // the agent an item is about, for the agent keys
 	own         func(c *console, b *browser, k key) bool
 	ownHints    []hint
+	wide        bool   // the list has the page's width, with the reader below it
+	count       string // beside a wide list's name, in place of how many it has
+	start       string // the item selected while none was
 
 	list   []item
 	loaded time.Time
@@ -226,11 +233,20 @@ func (b *browser) ensure(c *console) {
 		cur = b.list[b.sel].id
 	}
 	b.list, b.loaded, b.sel, b.want = b.items(c), time.Now(), 0, ""
-	for i, it := range b.list {
-		if it.id == cur {
+	for _, id := range []string{b.start, cur} { // cur, when the list still has it
+		if i := slices.IndexFunc(b.list, func(it item) bool { return id != "" && it.id == id }); i >= 0 {
 			b.sel = i
 		}
 	}
+}
+
+// move selects the item d lines away, or the next one that way when that is a blank line.
+func (b *browser) move(d int) {
+	to := max(0, min(len(b.list)-1, b.sel+d))
+	for to > 0 && to < len(b.list) && b.list[to].id == "" { // the first and the last are never blank
+		to += map[bool]int{true: 1, false: -1}[d > 0]
+	}
+	b.sel = to
 }
 
 func keepVisible(top, sel, h, n int) int {
@@ -246,6 +262,10 @@ func (b *browser) draw(c *console, f *frame, a rect) {
 	b.ensure(c)
 	if len(b.list) == 0 {
 		f.put(margin, a.y+a.h/3, sty(p.Muted(), b.empty), a.w-2*margin)
+		return
+	}
+	if b.wide {
+		b.drawWide(c, f, a)
 		return
 	}
 	lw := max(26, min(44, a.w/3))
@@ -266,20 +286,114 @@ func (b *browser) draw(c *console, f *frame, a rect) {
 	for y := a.y; y < a.y+a.h; y++ {
 		f.put(lw, y, sty(p.Rule(), "│"), 1)
 	}
-	c.hits = append(c.hits, hit{r: body, click: func(_, y int) {
-		if n := b.top + y; n < len(b.list) {
+	b.hitList(c, body, func(y int) int { return b.top + y })
+	f.put(lw+3, a.y, sty(viewSt, b.title(c, b.list[b.sel].id)), a.w-lw-3-margin)
+	b.drawView(c, f, rect{lw + 2, a.y + gap, a.w - lw - 3, a.h - gap})
+	c.hits = append(c.hits, hit{r: rect{lw + 1, a.y, a.w - lw - 1, a.h}, click: func(int, int) { b.focus = true }, wheel: b.view.scroll})
+}
+
+// hitList takes the mouse on the list, drawn in r; at is the item on a line of it.
+func (b *browser) hitList(c *console, r rect, at func(y int) int) {
+	c.hits = append(c.hits, hit{r: r, click: func(_, y int) {
+		if n := at(y); n < len(b.list) && b.list[n].id != "" {
 			b.focus, b.sel = n == b.sel, n // a second click on the same item reads it
 		}
-	}, wheel: func(d int) { b.sel = max(0, min(len(b.list)-1, b.sel+d/3)) }})
+	}, wheel: func(d int) { b.move(d / 3) }})
+}
+
+// drawView draws the selected item in r.
+func (b *browser) drawView(c *console, f *frame, r rect) {
 	id := b.list[b.sel].id
-	f.put(lw+3, a.y, sty(viewSt, b.title(c, id)), a.w-lw-3-margin)
-	r := rect{lw + 2, a.y + gap, a.w - lw - 3, a.h - gap}
 	d := b.doc(c, id, r.w-3)
 	if b.viewID != id {
 		b.viewID, b.view = id, pane{follow: d.live}
 	}
 	c.drawPane(f, r, &b.view, d)
-	c.hits = append(c.hits, hit{r: rect{lw + 1, a.y, a.w - lw - 1, a.h}, click: func(int, int) { b.focus = true }, wheel: b.view.scroll})
+}
+
+// drawWide draws the list over the page's width, so that its items are read without opening them,
+// and the selected one below it, in a third of the height, or in most of it while it has the keys.
+func (b *browser) drawWide(c *console, f *frame, a rect) {
+	p := c.pal
+	listSt, viewSt := p.Head(), bold
+	low := max(5, a.h/3)
+	if b.focus {
+		listSt, viewSt, low = bold, p.Head(), a.h-max(5, a.h/3)
+	}
+	body := rect{0, a.y, a.w, a.h - low}
+	for _, l := range wrap([]span{{b.count, p.Muted()}}, a.w-2*margin, sty(listSt, b.name)+"  ", "") {
+		f.put(margin, body.y, l, a.w-2*margin)
+		body.y, body.h = body.y+1, body.h-1
+	}
+	if a.h >= 20 {
+		body.y, body.h = body.y+1, body.h-1
+	}
+	// the columns: the label, then ref and says as wide as they are, unless that leaves the label too
+	// little; what does not fit goes on on the next line
+	labelW, refW, saysW := 0, 0, 0
+	for _, it := range b.list {
+		labelW, refW, saysW = max(labelW, width(it.tree+it.label)), max(refW, width(it.ref)), max(saysW, width(it.says))
+	}
+	room := a.w - 2*margin - 1 // the last column is the scrollbar's
+	refW = min(refW, room/3)
+	saysW = min(saysW, max(room*2/5, room-labelW-refW-4))
+	labelW = min(labelW, room-refW-saysW-4)
+	type line struct {
+		item             int
+		label, ref, says string
+	}
+	var lines []line
+	first, last := 0, 0 // the selected item's
+	for i, it := range b.list {
+		label := wrap([]span{{it.label, it.st}}, labelW, it.tree, it.under)
+		if len(label) > 2 {
+			label = []string{label[0], truncate(label[1]+" "+strings.TrimPrefix(plain(label[2]), plain(it.under)), labelW)}
+		}
+		says := wrap([]span{{it.says, it.saysSt}}, saysW, "", "")
+		if i == b.sel {
+			first, last = len(lines), len(lines)+max(len(label), len(says))-1
+		}
+		for n := range max(len(label), len(says)) {
+			l := line{item: i, label: it.under}
+			if n < len(label) {
+				l.label = label[n]
+			}
+			if n < len(says) {
+				l.says = says[n]
+			}
+			if n == 0 {
+				if l.ref = it.ref; width(it.ref) > refW { // its number stays
+					name, n, _ := strings.Cut(plain(it.ref), "#")
+					l.ref = truncate(name, refW-1-len(n)) + sty(p.Muted(), "#"+n)
+				}
+			}
+			lines = append(lines, l)
+		}
+	}
+	b.top = min(keepVisible(b.top, last, body.h, len(lines)), first)
+	for i := 0; i < body.h && b.top+i < len(lines); i++ {
+		l, y := lines[b.top+i], body.y+i
+		f.put(margin, y, l.label, labelW)
+		f.put(margin+labelW+2, y, l.ref, refW)
+		f.put(margin+labelW+2+refW+2, y, l.says, saysW)
+		if l.item == b.sel {
+			f.band(p, 0, y, a.w-1, !b.focus)
+		}
+	}
+	c.scrollbar(f, a.w-1, body.y, body.h, b.top, len(lines))
+	top := b.top
+	b.hitList(c, body, func(y int) int {
+		if top+y < len(lines) {
+			return lines[top+y].item
+		}
+		return len(b.list)
+	})
+	y := body.y + body.h
+	f.put(0, y, sty(p.Rule(), strings.Repeat("─", a.w)), a.w)
+	f.put(margin, y, " "+sty(viewSt, b.title(c, b.list[b.sel].id))+" ", a.w-2*margin)
+	r := rect{margin - 1, y + 1, a.w - margin, low - 1}
+	c.hits = append(c.hits, hit{r: r, click: func(int, int) { b.focus = true }})
+	b.drawView(c, f, r)
 }
 
 func (b *browser) key(c *console, k key) bool {
@@ -302,10 +416,10 @@ func (b *browser) key(c *console, k key) bool {
 	} else {
 		switch {
 		case k.name == "up" || k.r == 'k':
-			b.sel = max(0, b.sel-1)
+			b.move(-1)
 			return true
 		case k.name == "down" || k.r == 'j':
-			b.sel = min(len(b.list)-1, b.sel+1)
+			b.move(1)
 			return true
 		case k.name == "home" || k.r == 'g':
 			b.sel = 0
@@ -373,7 +487,7 @@ func journalPage() *browser {
 				if n := len(entryHead.FindAllString(readFile(p), -1)); n > 0 {
 					label += sty(c.pal.Muted(), fmt.Sprintf("   %d shift%s", n, map[bool]string{true: "", false: "s"}[n == 1]))
 				}
-				out = append(out, item{p, label})
+				out = append(out, item{id: p, label: label})
 			}
 			return out
 		},
@@ -393,11 +507,11 @@ func reportsPage() *browser {
 		items: func(c *console) []item {
 			var out []item
 			for _, p := range c.t.Reports() {
-				out = append(out, item{p, strings.TrimSuffix(filepath.Base(p), ".md")})
+				out = append(out, item{id: p, label: strings.TrimSuffix(filepath.Base(p), ".md")})
 			}
 			for _, a := range c.t.Agents { // and what each agent wrote for the human, after the days
 				for _, p := range c.t.AgentReports(a.Name) {
-					out = append(out, item{p, a.Name + ": " + filepath.Base(p)})
+					out = append(out, item{id: p, label: a.Name + ": " + filepath.Base(p)})
 				}
 			}
 			return out
@@ -425,7 +539,7 @@ func inboxPage() *browser {
 				if n := len(c.t.Notes(name)); n > 0 {
 					label = fit(name, nameW) + " " + sty(join(c.pal.Accent(), bold), rjust(strconv.Itoa(n), 3))
 				}
-				out = append(out, item{name, label})
+				out = append(out, item{id: name, label: label})
 			}
 			return out
 		},
@@ -471,7 +585,7 @@ func transcriptsPage() *browser {
 				case tr.Running(c.st):
 					label += " " + sty(c.pal.Head(), "● live")
 				}
-				out = append(out, item{tr.Path, label})
+				out = append(out, item{id: tr.Path, label: label})
 			}
 			return out
 		},

@@ -180,8 +180,8 @@ label on for you. `rota:approved` is your approval of a pull request: rota puts 
 in a review, you may put it on by hand on github.com, and only you do (the starter rules tell every agent
 never to add or remove it). The team's
 own (priorities, verdicts, a label that holds a merge) are the `labels`
-setting, `name color [emoji] description` separated by `;`; the emoji, if any, marks a pull request that
-carries the label in the Reviews tab. The organizer makes them the same in every team repository when it starts and when the team's
+setting, `name color [emoji] description` separated by `;`; the emoji, if any, shows on a pull request that
+carries the label in the Reviews tab, with the label's name. The organizer makes them the same in every team repository when it starts and when the team's
 agents, labels or repositories change (`rota labels` does it now); the starter rules tell agents not to
 create or edit labels, and the brief lists the team's labels as `{labels}`. `rota merge <repo>#<n> <head commit>` is a guarded
 squash-merge for an agent whose role merges: it refuses at any other head commit, while the pull request
@@ -210,28 +210,54 @@ from it.
 
 `rota review-order "<repo>#<n> [<why>]"...` gives the order in which you review the open pull requests,
 most worth it first, each with one sentence on why it comes there if the agent says; it replaces the last order, and
-with no argument it clears it. The
-Reviews tab, in the pages and the console, lists every open pull request after the open ones it is
-stacked on or its description says it `Depends on`, whatever the order says, and indents one that waits
-for only one under it; one that waits for more stands on its own, after all of them, and says so. A
-pull request is as urgent as the most urgent one that waits for it; those the order leaves out come
-last, by repository and oldest first. Marks show where each stands, as GitHub has it: the emoji of each
-label it carries that has one, ✅ for `rota:approved`, and ✋ for `rota:leave-alone`. Marks also say who waits on
-whom over its notes: ⏳ while a note you sent waits on an agent's answer, 💬 once an agent answered one
-since you last opened the review. Approved is the step after waiting for review, and so are ⏳ and 💬:
-then the `review_label` is not shown, though it stays on GitHub. A draft never asks for your review,
-whatever its labels: an agent is working on it, and it does once it is marked ready for review.
+with no argument it clears it. Whatever the order says, a pull request comes after the open ones it is
+stacked on or its description says it `Depends on`, and is as urgent as the most urgent one that waits
+for it; those the order leaves out come last, by repository and oldest first.
+
+The Reviews tab, in the pages and the console, shows the work by request, so that several under way
+side by side stay apart. A request is an issue, with how far it is, and its steps are the pull requests
+for it: the merged ones first, then the open ones as a tree, each under the one it waits for.
+
+```
+For you: app#31, then api#8
+
+Move the reports to their own account     app#12  1 of 5 done · 2 wait for you
+├ ✓  Add the account                      app#21  merged Mon
+├ 👀 Set up sign-in                       app#31  review it now
+│ └ 👀 Say how a tool starts              api#8   review it 2nd · merges after app#31
+├ 🔧 Read the reports from there          api#2   developer is on it
+└ ⏸  Remove the old deploys               app#40  after app#31 and api#2
+```
+
+- **What each step says**: ✓ merged; 👀 waits for you, to review and in which order, or to merge once you
+  approved it where no agent merges; 🔧 the team's turn; ⏸ blocked, and by what; 👤 outside the team, not
+  assigned to its owner. One that waits for several names them all, and stands on its own in the tree. A
+  draft never asks for your review, whatever its labels: an agent is working on it, and it does once it
+  is marked ready for review. A label with an emoji shows with its name.
+- **The order**: first the requests with something for you, in the order to take it, then as the review
+  order goes, then those with nothing open now while their issue is open, and last what is outside the
+  team.
+- **Where a pull request goes**: with the issues it is for, those its description says it fixes
+  (`Fixes #12`) or that are linked to it by hand on GitHub, and those its title or the first line of
+  its description names (`Part of #12`). One for several shows once, and the other request says where.
+  One for none joins the request of a pull request it waits for, or that waits for it, else No issue.
+- **What closed** comes from each repository's latest 100 merged pull requests, listed each time GitHub
+  is asked what is open; an older one that something open needs is asked for by itself. A request with
+  more than four merged steps shows the last three, and the others as one line, which a click opens in
+  the pages.
+
 The list narrows to one repository and to labels, as many as you like: it keeps the pull requests that
-carry every one. A pull request's labels are its own and those of the open issues it is for: those GitHub
-links to it (`Fixes #12`, or linked by hand), and those its title or the first line of its description
-names (`Part of #12`). In the pages, the Reviews folder's Filter button chooses them, each label with how
-many pull requests it keeps, and each that is on is a pill whose × takes it off; in the console, `r`
-chooses the repository and `L` ticks labels. The console also narrows to one state (a mark, `m`), which
-the pages show as a pill too. A link chooses them as well,
+carry every one. A pull request's labels are its own and those of the open issues it is for. In the
+pages, the Reviews folder's Filter button chooses them, each label with how many pull requests it
+keeps, and each that is on is a pill whose × takes it off; in the console, `r` chooses the repository
+and `L` ticks labels. The console also narrows to one state (a mark, `m`), which the pages show as a
+pill too: the emoji of a label it carries, ✅ for `rota:approved`, ✋ for `rota:leave-alone`, ⏳ while a
+note you sent waits on an agent's answer, and 💬 once an agent answered one since you last opened the
+review. A link chooses them as well,
 `/reviews/?repo=<owner>/<name>&mark=💬&label=priority:high&label=security`, and `/reviews/?all` none.
-Narrowed, none is indented, and one that waits says for what. The page updates as the team does. What
-narrows the list stays until you change it: on another tab and back, on another device, after a restart,
-and in the console alike (`.review-filter.json`).
+Narrowed, none is indented, one that waits says for what, and each request still says how far all of
+it is. The page updates as the team does. What narrows the list stays until you change it: on another
+tab and back, on another device, after a restart, and in the console alike (`.review-filter.json`).
 
 ## Set up the team machine
 
@@ -311,9 +337,10 @@ in the terminal, with or without the organizer running, with these pages:
 2. **Status**: the organizer, Claude's 5-hour and weekly windows as bars, the team
    pool, the agents' questions for you, each agent's state, next and last run, share and model,
    and below it the running shift's tool calls as they happen, or the latest shifts.
-3. **Reviews**: the team's open pull requests in the order to review them, each under what it waits
-   for (see `rota review-order`); Enter or `v` reviews one in gloss, the whole change and commit by commit (see
-   "Reviewing pull requests"), and `q` there comes back.
+3. **Reviews**: the requests under way, each with its pull requests as a tree and where each stands
+   (see `rota review-order`), the one to review now selected; Enter or `v` reviews one in gloss, the whole
+   change and commit by commit (see "Reviewing pull requests"), and `q` there comes back. On an issue, or
+   a pull request that is merged or outside the team, they open it on GitHub.
 4. **Issues**: the open issues of the team's repositories, as planned (see `rota work-order`), each in
    the plan with its place, one left out with a dash, and its why when it is open; `o` orders them newest first, oldest first, then by priority, and `r`, `m` and `L` narrow them as on Reviews, kept for the pages too. Enter or
    `v` opens one on GitHub.
@@ -420,8 +447,8 @@ alike. It is where you use rota:
   it in gloss and approve or reply from the thread. An agent's answer to your message leaves the inbox
   once you read it. You
   star, snooze, archive or move a thread, by a swipe on a phone or a key on a computer (`?` lists them).
-- **Folders**: Reviews (every open pull request, in the order to review it, each under what it waits
-  for), Waiting (what an agent is on for you), Starred, Snoozed, Sent, All messages, Issues (the open
+- **Folders**: Reviews (the requests under way, each an issue with its pull requests as a tree: what is
+  done, what waits for you and in which order, and what each other one waits for), Waiting (what an agent is on for you), Starred, Snoozed, Sent, All messages, Issues (the open
   issues, as planned, each in the plan with its place and why, or newest first, oldest first or by
   priority; one opens in the reading pane as GitHub has it,
   with its comments, the pull requests open for it and Open on GitHub) and, under Repositories, each
@@ -736,8 +763,9 @@ request is a team's while it is assigned to its owner, and only then:
 - **You hand work to your team by assigning it to yourself** (with the `rota` label, for an issue the
   agents should take), and to a colleague by assigning it to them. What is assigned to no one is no
   one's: no team takes it until a person assigns it.
-- **The team leaves the rest alone.** The inbox's Issues and Reviews, the plan, the review order, the
-  triggers and the review notes rota reads leave out what is not the owner's. An issue or pull request
+- **The team leaves the rest alone.** The inbox's Issues, the plan, the review order, the
+  triggers and the review notes rota reads leave out what is not the owner's; Reviews marks it as outside
+  the team. An issue or pull request
   assigned to the owner since the organizer last looked comes to the agents as if its labels were put
   on it then (and a ready pull request as made ready), so the planner and the triage take it up; one
   taken from the owner tells the agent at work to stop working on it, and the notes about it wait
@@ -758,7 +786,8 @@ request is a team's while it is assigned to its owner, and only then:
   delete-branch let it, its triggers reach it for what happens to anyone's as it happens (and not again
   when one is given to the owner), and no note waits in its inbox. Its brief says so. What it opens is
   still assigned to the owner, it still deletes only its own branches, and a label is still a person's
-  to change. The inbox's Issues and Reviews, the plan and the review order stay the owner's.
+  to change. The inbox's Issues, the plan and the review order stay the owner's, and Reviews still marks
+  anyone else's as outside the team.
 - **Notes that no longer hold fold.** The human reads every note that is not resolved as true of the
   code now. When an agent marks a pull request ready (`gh pr ready`), the guard resolves the agents'
   notes on lines a later commit changed, unless a person wrote in the thread, and tells the agent

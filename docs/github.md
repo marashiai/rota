@@ -93,12 +93,12 @@ The setup writes these into the `labels` setting in `rota.conf`, the ones your t
 |---|---|---|
 | `priority:high`, `priority:medium`, `priority:low` | a scout, on each issue | Fix first, after the high ones, or when nothing more important is left. A proposal: the developer decides the order |
 | `rota:auto-merge` 🤖 | the triage | Ready, and needs no review: the triage merges it |
-| `rota:needs-review` 👀 | the triage | Ready, and waits for your review. It is the `review_label`: the inbox's Reviews tab lists these, with `rota:approved` in its place once you approve |
+| `rota:needs-review` 👀 | the triage | Ready, and waits for your review. It is the `review_label`: the inbox's Reviews tab says when to review each, until you approve it |
 | `rota:not-ready` 🔙 | the triage | Sent back to its author: the triage's comment says what is missing |
 | `rota:needs-rollout` 🚀 | the developer, on a change that needs a step by hand | It is the `hold_label`: `rota merge` merges neither it nor what depends on it until the label is removed. The rollout agent removes it once you say the steps are done |
 
 Add your own in the same line. Each entry is `name color [emoji] description`, separated by `;`, and
-the emoji marks a pull request that carries the label in the Reviews tab:
+the emoji shows on a pull request that carries the label in the Reviews tab, with the label's name:
 
 ```
 labels: priority:high B60205 Fix first; …; rota:needs-rollout F9D0C4 🚀 Needs a step by the human: it and what depends on it wait until the label is removed

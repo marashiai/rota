@@ -531,8 +531,10 @@ func TestTheAppReadsAndActsOnTheMail(t *testing.T) {
 				Steps, Options               []string
 			}
 		}
-		Members []struct{ Name, State string }
-		Top     struct{ State string }
+		Members  []struct{ Name, State string }
+		Top      struct{ State string }
+		Requests []core.Request
+		ForYou   string `json:"for_you"`
 	}
 	if err := json.Unmarshal([]byte(get(t, srv, "/api/mail")), &m); err != nil {
 		t.Fatal(err)
@@ -561,6 +563,9 @@ func TestTheAppReadsAndActsOnTheMail(t *testing.T) {
 	}
 	if waits.Box != "waiting" || m.Threads[byID["pr:o/app#3"]].Box != "open" {
 		t.Fatalf("one waits on its agent, one is not asked yet: %s %s", waits.Box, m.Threads[byID["pr:o/app#3"]].Box)
+	}
+	if m.ForYou != "For you: app#5, then app#1" || len(m.Requests) != 2 || m.Requests[1].Ref != "o/app#7" || len(m.Requests[1].Steps) != 1 || m.Requests[1].Steps[0].Name != "app#3" {
+		t.Fatalf("what the Reviews page draws, the pull requests by request: %s %+v", m.ForYou, m.Requests)
 	}
 	report := m.Threads[byID["d:"+time.Now().Format("2006-01-02")]]
 	if report.Box != "updates" || !strings.Contains(report.Msgs[0].HTML, "Nothing reached users &lt;today&gt;.") {

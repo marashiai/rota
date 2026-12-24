@@ -44,7 +44,7 @@ const I = {
 
 // ---------- the mail, and where the human is in it ----------
 let M = null; // threads, members, repos, prefs, top: as /api/mail last said
-const S = {view: 'inbox', tab: 'focused', open: null, drawer: false, q: null, f: {}, keepRead: new Set(), compose: null, sel: new Set(), reply: false, vals: {}, drafts: {}, focusSearch: false, autoOpen: true,
+const S = {view: 'inbox', tab: 'focused', open: null, drawer: false, q: null, f: {}, keepRead: new Set(), past: new Set(), compose: null, sel: new Set(), reply: false, vals: {}, drafts: {}, focusSearch: false, autoOpen: true,
   aTab: 'messages', roleDraft: null, adv: null, edits: {}, sent: null, weights: Object.create(null), wbase: null, tc: {open: false, min: false}, pchat: false, ctxOff: '', // weights: by an agent's name, which may be any // tc: the desktop's chat window; pchat: the phone's chat, open over the screen; ctxOff: what was on the screen that the human chose not to send with what they write
   repos: false, repoAdding: '', cedit: null}; // repos: the team's repositories open in Settings; repoAdding: the one GitHub is asked about; cedit: the human's words in the chat they edit, {id, draft}: what they were writing before
 // BUSY: what the human started on a thread that GitHub takes a few seconds to do, by the thread's
@@ -116,7 +116,7 @@ function listFor() {
 function folder() {
   const v = S.view;
   if (v === 'inbox') { const s = split(); return {rows: S.tab === 'updates' ? updates() : S.tab === 'other' ? s.other : s.focused}; }
-  if (v === 'reviews') return {rows: reviewGroups().flatMap(g => g.rows)}; // searching comes first, above
+  if (v === 'reviews') return {rows: requestsKept().flatMap(r => r.steps).map(stepThread).filter(Boolean)}; // searching comes first, above
   if (v === 'waiting') return {title: 'Waiting', sub: 'An agent is on these for you. Each comes back to your inbox when it answers.', rows: M.threads.filter(t => t.box === 'waiting' && live(t))};
   if (v === 'starred') return {title: 'Starred', rows: M.threads.filter(t => t.star)};
   if (v === 'snoozed') return {title: 'Snoozed', rows: M.threads.filter(t => t.snooze).sort((a, b) => a.snooze.localeCompare(b.snooze))};
@@ -279,28 +279,35 @@ function listBody() {
 const ORDERS = [['', 'As planned'], ['newest', 'Newest first'], ['oldest', 'Oldest first'], ['priority', 'By priority']];
 const same = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase(); // GitHub's names ignore case
 const kept = list => M.lists[list] || {};
-const listed = list => list === 'reviews' ? M.threads.filter(t => t.pr) : issues || [];
-const facts = (list, x) => list === 'reviews' ? {repo: x.repo, labels: x.pr.labels, marks: x.pr.marks} : x; // what a list narrows it by
+const listed = list => list === 'reviews' ? M.requests.flatMap(r => r.steps).filter(s => s.state !== 'done') : issues || [];
 const narrowed = list => { const f = kept(list); return !!(f.repo || f.mark || (f.labels || []).length); };
 // keeps: whether what narrows the list lets x through, leaving out the repository when anyRepo
 function keeps(list, x, anyRepo) {
-  const f = kept(list), it = facts(list, x);
-  return (anyRepo || !f.repo || same(it.repo, f.repo)) && (!f.mark || (it.marks || []).some(m => m.Emoji === f.mark)) &&
-    (f.labels || []).every(l => (it.labels || []).some(x => same(x, l)));
+  const f = kept(list);
+  return (anyRepo || !f.repo || same(x.repo, f.repo)) && (!f.mark || (x.marks || []).some(m => m.Emoji === f.mark)) &&
+    (f.labels || []).every(l => (x.labels || []).some(y => same(y, l)));
 }
-// reviewGroups: the open pull requests kept, in the order to review them, by where each stands; one
-// that waits for another sits under it, unless the list is narrowed
-function reviewGroups() {
-  const prs = listed('reviews').filter(t => keeps('reviews', t)).sort((a, b) => a.pr.order - b.pr.order);
-  return [['review', 'Your review'], ['waiting', 'Waiting for an agent'], ['approved', 'Approved, waiting to merge'], ['open', 'The agents still work on these']]
-    .map(([st, label]) => ({label, rows: prs.filter(t => t.pr.state === st)})).filter(g => g.rows.length);
+// requestsKept: the team's requests as core groups them (core/requests.go), each with the steps the
+// filters keep; narrowed, none is indented: what it waits for may be left out, as in the console
+function requestsKept() {
+  if (!narrowed('reviews')) return M.requests;
+  return M.requests.map(r => ({...r, earlier: r.steps.slice(0, r.earlier || 0).filter(s => keeps('reviews', s)).length,
+    steps: r.steps.filter(s => keeps('reviews', s)).map(s => ({...s, depth: 0}))})).filter(r => r.steps.length);
 }
-function prow(t) {
-  const p = t.pr, nest = p.depth && !narrowed('reviews'); // narrowed, what it waits for may be left out, as in the console
-  const third = p.state === 'approved' ? (p.waits && p.waits.length ? `<span>after ${esc(p.waits.join(', '))}</span>` : '') :
-    p.state === 'waiting' ? `<span>${esc(p.author || 'an agent')} is on your ${plural(p.waiting || 1, 'note')}</span>` : whyOf(t);
-  return `<div class="prow${t.unread ? ' unread' : ''}${S.open === t.id ? ' cur' : ''}" data-open="${esc(t.id)}">${nest ? '<span class="nest"></span>' : ''}${av(p.author || 'team', 32)}
-    <div class="rtxt"><div class="t1">${esc(t.subject)}</div><div class="t2"><span class="ref">${esc(t.label || t.ref)}</span>${p.add || p.del ? `<span><span class="add">+${p.add || 0}</span> <span class="del">−${p.del || 0}</span></span>` : ''}${third}</div></div></div>`;
+const stepThread = s => s.state === 'done' || s.state === 'others' ? undefined : find('pr:' + s.ref); // one that is merged or not the team's opens on GitHub
+// reviewIds: what j and k go through, the steps that open here, and the request that is open among them
+const reviewIds = () => requestsKept().flatMap(r => ['issue:' + r.ref, ...r.steps.map(stepThread).filter(Boolean).map(t => t.id)]).filter(id => id.startsWith('pr:') || id === S.open);
+// rails: the lines that hang step i under the ones above it, one for each level
+function rails(steps, i) {
+  const more = d => { const n = steps.slice(i + 1).find(s => (s.depth || 0) <= d); return !!n && (n.depth || 0) === d; };
+  const at = steps[i].depth || 0;
+  return Array.from({length: at + 1}, (_, d) => `<i class="rail${more(d) ? ' on' : ''}${d === at ? ' to' : ''}"></i>`).join('');
+}
+function stepRow(steps, i) {
+  const s = steps[i], t = stepThread(s), p = t ? t.pr : {};
+  const inner = `${rails(steps, i)}<span class="sg">${esc(s.glyph)}</span><div class="rtxt"><div class="t1">${esc(s.title)}</div><div class="t2"><span class="ref">${esc(s.name)}</span><span class="says">${esc(s.says)}</span>${s.turn && (p.add || p.del) ? `<span><span class="add">+${p.add || 0}</span> <span class="del">−${p.del || 0}</span></span>` : ''}</div></div>`;
+  return t ? `<div class="prow stp s-${s.state}${t.unread ? ' unread' : ''}${S.open === t.id ? ' cur' : ''}" data-open="${esc(t.id)}">${inner}</div>` :
+    `<a class="prow stp s-${s.state}" href="https://github.com/${esc(s.ref.replace('#', '/pull/'))}" target="_blank" rel="noopener">${inner}</a>`;
 }
 // listHead: the list's title and its filter button, the filters on as pills, and how many it shows
 function listHead(list, title, shown) {
@@ -313,10 +320,16 @@ function listEmpty(list, none) {
   return narrowed(list) ? `<div class="empty"><b>None match the filters</b><button class="btn" data-clearlist="${list}">Clear filters</button></div>` : `<div class="empty"><b>${none}</b></div>`;
 }
 function reviewsList() {
-  const groups = reviewGroups();
-  let h = listHead('reviews', 'Reviews', groups.reduce((n, g) => n + g.rows.length, 0));
-  for (const g of groups) h += `<div class="sec">${esc(g.label)}<span>${g.rows.length}</span></div>` + g.rows.map(t => prow(t)).join('');
-  return groups.length ? h : h + listEmpty('reviews', 'No open pull requests');
+  const rs = requestsKept();
+  let h = listHead('reviews', 'Reviews', rs.flatMap(r => r.steps).filter(s => s.state !== 'done').length);
+  if (M.requests.length) h += `<div class="lsub foryou">${esc(M.for_you)}</div>`;
+  for (const r of rs) {
+    const id = 'issue:' + r.ref, all = S.past.has(r.ref);
+    h += `<div class="req${r.ref && S.open === id ? ' cur' : ''}"${r.ref ? ` data-open="${esc(id)}"` : ''}><div class="t1">${esc(r.title || r.name)}</div><div class="t2">${r.name ? `<span class="ref">${esc(r.name)}</span>` : ''}<span>${esc(r.says)}</span></div></div>`;
+    if (r.earlier) h += `<button class="prow stp s-done" data-past="${esc(r.ref)}" aria-expanded="${all}"><i class="rail on to"></i><span class="sg">✓</span><span class="rtxt"><span class="t1">${all ? `Hide the first ${r.earlier}` : `${r.earlier} merged before these`}</span></span></button>`;
+    h += r.steps.map((s, i) => i < (r.earlier || 0) && !all ? '' : stepRow(r.steps, i)).join('');
+  }
+  return rs.length ? h : h + listEmpty('reviews', 'No open pull requests');
 }
 let issues = null; // the open issues, read when the Issues folder opens
 async function loadIssues() {
@@ -409,14 +422,14 @@ function listPills(list) {
   return `<div class="factive">${on.map(([k, v, text, ic]) => `<button class="fpill" data-unlist="${list}" data-lk="${k}" data-lv="${esc(v)}" aria-label="Take off ${esc(text)}">${ic}${esc(text)}${I.x}</button>`).join('')}${on.length > 1 ? `<button class="fclear" data-clearlist="${list}">Clear</button>` : ''}</div>`;
 }
 function markName(list, e) {
-  for (const x of listed(list)) for (const m of facts(list, x).marks || []) if (m.Emoji === e) return `${e} ${m.Name}`;
+  for (const x of listed(list)) for (const m of x.marks || []) if (m.Emoji === e) return `${e} ${m.Name}`;
   return e;
 }
 // labelChoices: the labels of what the list shows but those chosen, each with how many carry it:
 // as many as the list keeps when it is chosen too
 function labelChoices(list) {
   const chosen = kept(list).labels || [], n = new Map();
-  for (const x of listed(list)) if (keeps(list, x)) for (const l of facts(list, x).labels || []) {
+  for (const x of listed(list)) if (keeps(list, x)) for (const l of x.labels || []) {
     if (chosen.some(c => same(c, l))) continue;
     const k = l.toLowerCase(), e = n.get(k); if (e) e[1]++; else n.set(k, [l, 1]);
   }
@@ -434,7 +447,7 @@ function listOpts(list) {
   return opts;
 }
 function chooseRepo(list) {
-  const f = kept(list), base = listed(list).filter(x => keeps(list, x, true)), n = r => base.filter(x => same(facts(list, x).repo, r)).length;
+  const f = kept(list), base = listed(list).filter(x => keeps(list, x, true)), n = r => base.filter(x => same(x.repo, r)).length;
   sheet('Repository', [['Any repository', f.repo ? String(base.length) : '✓', () => setList(list, {repo: ''})],
     ...M.repos.filter(r => n(r.repo) || same(r.repo, f.repo)).map(r => [r.name, same(r.repo, f.repo) ? '✓' : String(n(r.repo)), () => setList(list, {repo: r.repo})])], filterAt(list));
 }
@@ -473,7 +486,7 @@ function statusChip(t) {
     return `<span class="chip rs-${answered ? 'review' : 'waiting'}">${esc(l)}</span>`;
   }
   if (!t.pr) return kindTag(t).replace('class="k', 'class="chip k');
-  const p = t.pr, l = {review: 'Your review', waiting: `Waiting for ${p.author || 'an agent'}`, approved: 'Approved · merges once nothing holds it back', open: 'The agents still work on it'}[p.state];
+  const p = t.pr, l = {review: 'Your review', waiting: `Waiting for ${p.author || 'an agent'}`, approved: 'Approved', open: 'The agents still work on it'}[p.state];
   return `<span class="chip rs-${esc(p.state)}">${esc(l)}</span>`;
 }
 function threadPane(id) {
@@ -1412,7 +1425,7 @@ function searchStart() {
 // ---------- frames ----------
 const PAGES = [['/reports/', 'Daily reports']]; // the documents the team writes for you, kept as pages
 function nav() {
-  const folders = [['inbox', 'Inbox', I.inbox, unreadOf(inbox()) || ''], ['reviews', 'Reviews', I.pr, M.threads.filter(t => t.pr && t.pr.state === 'review').length || ''],
+  const folders = [['inbox', 'Inbox', I.inbox, unreadOf(inbox()) || ''], ['reviews', 'Reviews', I.pr, M.requests.flatMap(r => r.steps).filter(s => s.turn).length || ''],
     ['waiting', 'Waiting', I.wait, M.threads.filter(t => t.box === 'waiting' && live(t)).length || ''],
     ['starred', 'Starred', I.star, ''], ['snoozed', 'Snoozed', I.clock, M.threads.filter(t => t.snooze).length || ''], ['sent', 'Sent', I.send, ''], ['all', 'All messages', I.mail, ''], ['issues', 'Issues', I.doc, '']];
   let h = folders.map(([v, l, ic, c]) => `<button class="nv${S.view === v && !searching() ? ' on' : ''}" data-view="${v}">${ic}${l}<span class="c">${c}</span></button>`).join('');
@@ -1837,6 +1850,12 @@ function snoozeSheet(ts) {
 
 // ---------- what the human does ----------
 function nextAfter(id) {
+  if (S.view === 'reviews' && !searching()) { // the next one to review, when this one was the human's
+    const yours = requestsKept().flatMap(r => r.steps).filter(s => s.turn).sort((a, b) => a.turn - b.turn), at = yours.findIndex(s => 'pr:' + s.ref === id);
+    const p = (find(id) || {}).pr, done = p && ['approved', 'waiting'].includes(p.state); // the mail has it already
+    const n = done ? yours.find((s, i) => i !== at) : at >= 0 && (yours[at + 1] || yours[at - 1]);
+    if (n && stepThread(n)) return stepThread(n);
+  }
   const rows = listFor().rows, i = rows.findIndex(t => t.id === id);
   return rows[i + 1] || rows[i - 1] || null;
 }
@@ -1985,6 +2004,7 @@ document.addEventListener('click', e => {
   if (d.filters !== undefined) { if (d.filters) sheet(d.filters === 'issues' ? 'Sort and filter' : 'Filter', listOpts(d.filters), b); else filterSheet(); return; }
   if (d.unlist) { setList(d.unlist, d.lk === 'drop' ? {drop: d.lv} : {[d.lk]: ''}); return; }
   if (d.clearlist) { setList(d.clearlist, {clear: 1}); return; }
+  if (d.past) { S.past.has(d.past) ? S.past.delete(d.past) : S.past.add(d.past); render(); return; } // a request's earlier merged steps
   if (d.unfilter) { setFilter(d.unfilter, null); return; }
   if (d.close !== undefined) { S.open = null; S.reply = false; render(); return; }
   if (d.expand) { if (isIssue(d.expand)) ISS.expand = d.expand; else find(d.expand).expand = true; render(); return; }
@@ -2114,8 +2134,9 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (typing) return;
-  const ids = S.view === 'issues' && !searching() ? shownIssues().map(issueId) : listFor().rows.map(t => t.id), i = ids.indexOf(S.open);
-  const go = k => { const id = ids[Math.max(0, Math.min(ids.length - 1, i + k))]; if (id) openIt(id); };
+  const ids = S.view === 'issues' && !searching() ? shownIssues().map(issueId) : S.view === 'reviews' && !searching() ? reviewIds() : listFor().rows.map(t => t.id), i = ids.indexOf(S.open);
+  const first = i < 0 && S.view === 'reviews' && !searching() && M.requests.flatMap(r => r.steps).filter(s => s.turn && ids.includes('pr:' + s.ref)).sort((a, b) => a.turn - b.turn)[0]; // the one to review now, not the topmost
+  const go = k => { const id = first ? 'pr:' + first.ref : ids[Math.max(0, Math.min(ids.length - 1, i + k))]; if (id) openIt(id); };
   const t = S.open && find(S.open);
   const keys = {j: () => go(1), k: () => go(-1), e: () => t && archive([t]), s: () => { if (t) { t.star = !t.star; post({action: t.star ? 'star' : 'unstar', id: t.id}); render(); } },
     b: () => t && snoozeSheet([t]), r: () => { if (t && peer(t)) { S.reply = true; render(); const r = document.getElementById('rtext'); if (r) r.focus(); } },

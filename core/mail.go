@@ -79,13 +79,11 @@ type PRThread struct {
 	State    string   `json:"state"`            // review: it waits for the human; waiting: on an agent's answer to their notes; approved; open: the agents still work on it
 	Author   string   `json:"author,omitempty"` // the agent that wrote it
 	Number   int      `json:"number"`
-	Order    int      `json:"order"` // its place in the order to review them
 	Add      int      `json:"add,omitempty"`
 	Del      int      `json:"del,omitempty"`
 	Files    int      `json:"files,omitempty"`
 	Draft    bool     `json:"draft,omitempty"`
 	Waits    []string `json:"waits,omitempty"` // the open pull requests it waits for, as agents name them
-	Depth    int      `json:"depth,omitempty"` // how far it sits under the one it waits for
 	Waiting  int      `json:"waiting,omitempty"`
 	Answered bool     `json:"answered,omitempty"` // an agent answered the human's notes since they last opened the review
 	Why      string   `json:"why,omitempty"`      // why it comes there in the order to review them, as the agent that ordered them said: a line of the thread, no message
@@ -660,8 +658,11 @@ func (t *Team) reviewThreads(labels map[string]string) []Thread {
 	}
 	var out []Thread
 	for i, p := range q.PRs {
+		if p.Others {
+			continue
+		}
 		it := open.Repos[p.Repo][p.Number]
-		pr := &PRThread{Number: p.Number, Order: i, Add: it.Add, Del: it.Del, Files: it.Files, Draft: it.Draft, Depth: p.Depth,
+		pr := &PRThread{Number: p.Number, Add: it.Add, Del: it.Del, Files: it.Files, Draft: it.Draft,
 			Waiting: it.Talk.Waiting, Answered: p.answered, Labels: p.Labels, Marks: p.Marks}
 		for _, w := range p.Waits {
 			if _, label := refLabel(refs[w], labels); label != "" {
@@ -703,6 +704,9 @@ func (t *Team) reviewThreads(labels map[string]string) []Thread {
 				say = "You approved it. It is a draft again, and merges once it is ready."
 			}
 		}
+		if pr.State == "approved" && !it.Draft && len(t.mergers(p.Repo)) == 0 {
+			say = "You approved it: no agent merges it, so merge it yourself once nothing holds it back."
+		}
 		pr.Why = p.Why // ordering them again, as the agent that orders them does every shift, brings the human nothing new
 		talked := talkMessages(it.Talk, pr.Author)
 		slices.SortStableFunc(talked, func(a, b Message) int { return a.At.Compare(b.At) })
@@ -715,13 +719,18 @@ func (t *Team) reviewThreads(labels map[string]string) []Thread {
 		}
 		for _, name := range it.Labels {
 			if l, ok := marks[strings.ToLower(name)]; ok && len(th.Why) < 2 {
-				th.Why = append(th.Why, l.Emoji+" "+strings.NewReplacer("-", " ", ":", " ").Replace(strings.TrimPrefix(l.Name, "rota:")))
+				th.Why = append(th.Why, l.Emoji+" "+labelWords(l.Name))
 			}
 		}
 		th.At = later(th.At, th.Msgs[len(th.Msgs)-1].At)
 		out = append(out, th)
 	}
 	return out
+}
+
+// labelWords is a label's name as words: "needs rollout" for rota:needs-rollout.
+func labelWords(name string) string {
+	return strings.NewReplacer("-", " ", ":", " ").Replace(strings.TrimPrefix(name, "rota:"))
 }
 
 // talkMessages are a pull request's talk as messages: the human's notes sent together as one, an

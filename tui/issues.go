@@ -87,7 +87,7 @@ func issuesPage() *browser {
 				} else if i.Out {
 					label = sty(c.pal.Muted(), "–") + " " + label
 				}
-				out = append(out, item{i.Ref(), label})
+				out = append(out, item{id: i.Ref(), label: label})
 			}
 			return out
 		},

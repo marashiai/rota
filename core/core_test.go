@@ -3512,8 +3512,8 @@ func TestTheMenuBarRestartsWithANewlyInstalledRota(t *testing.T) {
 }
 
 // The review queue lists every pull request after the open ones it waits for, stacked on or
-// "Depends on", whatever the agent's order says; one that waits for one is indented under it,
-// one that waits for more stands after them all, and a loop is broken where it closes.
+// "Depends on", whatever the agent's order says; one that waits for one comes right after it,
+// one that waits for more after them all, and a loop is broken where it closes.
 func TestReviewQueueKeepsWhatWaitsAfterWhatItWaitsFor(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
@@ -3538,7 +3538,7 @@ func TestReviewQueueKeepsWhatWaitsAfterWhatItWaitsFor(t *testing.T) {
 	line := func(q ReviewQueue) string {
 		var out []string
 		for _, pr := range q.PRs {
-			s := strings.Repeat("  ", pr.Depth) + pr.Name
+			s := pr.Name
 			if len(pr.Waits) > 0 {
 				s += " after " + strings.Join(pr.Waits, ",")
 			}
@@ -3552,12 +3552,12 @@ func TestReviewQueueKeepsWhatWaitsAfterWhatItWaitsFor(t *testing.T) {
 	want := `api#4
 api#10
 app#1
-  app#2 after app#1
-    app#3 after app#2
+app#2 after app#1
+app#3 after app#2
 app#5 after app#2,api#4
 app#6
 app#8
-  app#7 after app#8`
+app#7 after app#8`
 	if got := line(team.ReviewQueue()); got != want {
 		t.Fatalf("with no order, by repository and oldest first:\n%s\nwant:\n%s", got, want)
 	}
@@ -3577,14 +3577,14 @@ app#8
 		t.Fatalf("an issue is not an open pull request: %v %v", unknown, err)
 	}
 	want = `app#1
-  app#2 after app#1
-    app#3 after app#2: The new sign-in: check the flow
+app#2 after app#1
+app#3 after app#2: The new sign-in: check the flow
 api#4: Changes the API the app reads
 app#6: Small copy fix
 api#10
 app#5 after app#2,api#4
 app#8
-  app#7 after app#8`
+app#7 after app#8`
 	if q := team.ReviewQueue(); line(q) != want || q.By != "triage" || time.Since(q.Time) > time.Minute {
 		t.Fatalf("in the agent's order, each after what it waits for, which is as urgent as it:\n%s\nwant:\n%s", line(q), want)
 	}
@@ -3593,8 +3593,8 @@ app#8
 	}
 }
 
-// The Reviews tab narrows to a repository and to a mark; narrowed, none is indented, and each still
-// names what it waits for. The choices say how many each keeps.
+// The queue narrows to a repository and to a mark; narrowed, each still names what it waits for.
+// The choices say how many each keeps.
 func TestTheReviewQueueNarrows(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "rota.conf"), "usage: off\nlabels: rota:needs-review 1D76DB 👀 Waits for the human\n")
@@ -3608,11 +3608,11 @@ func TestTheReviewQueueNarrows(t *testing.T) {
 	if fmt.Sprint(repos) != "[{o/app app 2} {o/web web 1}]" || fmt.Sprint(marks) != "[{👀 👀 rota:needs-review 2} {✅ ✅ rota:approved 1}]" {
 		t.Fatalf("each repository and mark, with how many: %v %v", repos, marks)
 	}
-	if n := q.Only("", ""); len(n.PRs) != 3 || n.PRs[1].Depth != 1 {
+	if n := q.Only("", ""); len(n.PRs) != 3 {
 		t.Fatalf("nothing narrows it: %+v", n.PRs)
 	}
-	if n := q.Only("O/App", ""); len(n.PRs) != 2 || n.PRs[1].Name != "app#2" || n.PRs[1].Depth != 0 || fmt.Sprint(n.PRs[1].Waits) != "[app#1]" {
-		t.Fatalf("one repository, none indented, what it waits for still named: %+v", n.PRs)
+	if n := q.Only("O/App", ""); len(n.PRs) != 2 || n.PRs[1].Name != "app#2" || fmt.Sprint(n.PRs[1].Waits) != "[app#1]" {
+		t.Fatalf("one repository, what it waits for still named: %+v", n.PRs)
 	}
 	if n := q.Only("", "👀"); len(n.PRs) != 2 || n.PRs[0].Name != "app#1" || n.PRs[1].Name != "web#3" {
 		t.Fatalf("one mark: %+v", n.PRs)
@@ -3774,7 +3774,7 @@ func TestAPullRequestIsForTheIssuesItNames(t *testing.T) {
 	write(t, filepath.Join(root, "rota.conf"), "usage: off\n")
 	write(t, filepath.Join(root, "agents", "dev.md"), "---\nenabled: true\nrepos: o/app, o/api\n---\ndev\n")
 	fakeGh(t, `case "$*" in
-*"pr list"*) echo '[{"number":2,"title":"fix: it (#9 step 2)","body":"Part of api#4, see https://github.com/o/app/issues/5#issuecomment-1, [#7](https://github.com/o/api/issues/7) and https://github.com/o/app/pull/6\n\nAlso #8","closingIssuesReferences":[{"number":3,"repository":{"name":"api","owner":{"login":"o"}}},{"number":1,"repository":{"name":"repo","owner":{"login":"other"}}}]}]' ;;
+*"pr list"*) echo '[{"number":2,"title":"fix: it (#9 step 2)","body":"Part of api#4, see https://github.com/o/app/issues/5#issuecomment-1, [#7](https://github.com/o/api/issues/7) and https://github.com/o/app/pull/6\n\nAlso #8","closingIssuesReferences":[{"number":3,"repository":{"name":"api","owner":{"login":"o"}}},{"number":1,"repository":{"name":"repo","owner":{"login":"other"}}}]},{"number":10,"title":"after 9","body":"Depends on #9\n\nWhy.\n\nFixes #11, and fixes api#12"}]' ;;
 *) echo '[]' ;;
 esac`)
 	items, err := open(t, root).listOpen("o/app")
@@ -3783,6 +3783,9 @@ esac`)
 	}
 	if got := items[2].Issues; !slices.Equal(got, []string{"o/api#3", "o/app#9", "o/api#4", "o/app#5", "o/api#7"}) {
 		t.Fatalf("linked, then named in the title and the first line, in the team's repositories, a link by where it leads: %q", got)
+	}
+	if got := items[10].Issues; !slices.Equal(got, []string{"o/app#11", "o/api#12"}) {
+		t.Fatalf("what it says it fixes, also when GitHub does not link it, and not what it depends on: %q", got)
 	}
 }
 

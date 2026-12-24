@@ -270,16 +270,17 @@ func dependsOnRefs(body string) []string {
 	return out
 }
 
-// dependencies are those of a description in repo, as owner/name#n; one that names no
-// repository of the team is left out.
-func (t *Team) dependencies(body, repo string) []string {
-	var out []string
+// dependencies are those of a description in repo, as owner/name#n, and apart (away), as written,
+// those in no repository of the team.
+func (t *Team) dependencies(body, repo string) (deps, away []string) {
 	for _, m := range dependsOnRefs(body) {
 		if drepo, dn, err := t.parseRef(m, repo); err == nil {
-			out = append(out, drepo+"#"+strconv.Itoa(dn))
+			deps = append(deps, drepo+"#"+strconv.Itoa(dn))
+		} else {
+			away = append(away, m)
 		}
 	}
-	return out
+	return deps, away
 }
 
 // unmet says why a pull request or issue that one depends on is not in place, or "".

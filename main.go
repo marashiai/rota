@@ -75,8 +75,8 @@ in an agent's shift:
   review-order "<repo>#<n> [<why>]"...
                     the order in which the human reviews the open pull requests, most worth it
                     first, each with why it comes there if you say; it replaces the last one, and none
-                    clears it. The Reviews tab lists each after the open pull requests it waits
-                    for, whatever the order says
+                    clears it. The Reviews tab shows each with its issue, after the open pull
+                    requests it waits for, whatever the order says
   work-order "<repo>#<n> [<why>]"... [--out "<repo>#<n> [<why>]"]...
                     the order in which the team works on the open issues, most important
                     first, each with why it comes there if you say, and with --out each open
@@ -385,10 +385,10 @@ func command(ctx context.Context, args []string, root, conf string, now time.Tim
 			return err
 		}
 		if len(args) < 2 {
-			fmt.Println("no order: the Reviews tab lists the open pull requests by repository, oldest first, each after the open ones it waits for.")
+			fmt.Println("no order: the Reviews tab goes by repository, oldest first, each pull request with its issue and after the open ones it waits for.")
 			return nil
 		}
-		fmt.Printf("the Reviews tab lists %d pull requests in this order, each after the open ones it waits for.\n", len(args)-1-len(unknown))
+		fmt.Printf("the Reviews tab goes by this order of %d pull requests, each with its issue and after the open ones it waits for.\n", len(args)-1-len(unknown))
 		if len(unknown) > 0 {
 			fmt.Printf("GitHub did not list these as open pull requests assigned to the team's owner when rota last asked, a few minutes ago at most; they are not shown: %s\n", strings.Join(unknown, ", "))
 		}

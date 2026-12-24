@@ -349,12 +349,19 @@ type openList struct {
 	Time  time.Time                   `json:"time"`  // when GitHub last listed all of them
 	Tried time.Time                   `json:"tried"` // when it was last asked
 	Repos map[string]map[int]openItem `json:"repos"`
-	Held  []string                    `json:"held,omitempty"` // owner/name#n that closed carrying the hold_label, which an open question is about: it does not close by itself (settleQuestions)
+	// What closed that the open work is still read by, as Repos has what is open (keepClosed); nil in
+	// a list from before rota kept it.
+	Closed map[string]map[int]openItem `json:"closed,omitempty"`
+	Held   []string                    `json:"held,omitempty"` // owner/name#n that closed carrying the hold_label, which an open question is about: it does not close by itself (settleQuestions)
 }
 
 // openLimit is the most pull requests, and the most issues, GitHub lists of one repository: a list
 // that has as many may leave some out, and says nothing about what closed.
 const openLimit = 1000
+
+// mergedLimit is how many of its latest merged pull requests GitHub lists of one repository: what the
+// open work needs of older ones stays from an earlier list, or is asked for (keepClosed).
+const mergedLimit = 100
 
 type openItem struct {
 	Title string `json:"title"`
@@ -365,6 +372,7 @@ type openItem struct {
 	Head    string    `json:"head,omitempty"`
 	Base    string    `json:"base,omitempty"`
 	Deps    []string  `json:"deps,omitempty"`
+	Away    []string  `json:"away,omitempty"` // those it depends on in no repository of the team, as written
 	Commit  string    `json:"commit,omitempty"`
 	Issues  []string  `json:"issues,omitempty"`
 	Labels  []string  `json:"labels,omitempty"` // of a pull request or an issue
@@ -378,8 +386,11 @@ type openItem struct {
 	Updated time.Time `json:"updated,omitzero"`
 	Talk    talk      `json:"talk,omitzero"`
 	// Others: it is assigned to no one or only to others, not to the team's owner (owner.go). The
-	// team's lists, notes and reviews leave it out; it is kept, as it is still open.
+	// team's lists, notes and reviews leave it out, but for the Reviews tab, which marks it so; it
+	// is kept, as it is still open.
 	Others bool `json:"others,omitempty"`
+	// Of a pull request in openList's Closed: when it was merged; zero when it was closed without.
+	Merged time.Time `json:"merged,omitzero"`
 }
 
 // openFresh is how long GitHub's list of what is open is used before it is asked again, and
@@ -434,6 +445,7 @@ func (t *Team) refreshOpen() {
 		return // it has just asked
 	}
 	l := openList{Time: old.Time, Tried: time.Now(), Repos: map[string]map[int]openItem{}, Held: old.Held}
+	merged := map[string]map[int]openItem{}
 	load, _ := reviewLoader(t.Config) // without gh's login, the notes keep where they last stood
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -447,7 +459,9 @@ func (t *Team) refreshOpen() {
 			items, err := t.listOpen(repo)
 			listed := err == nil
 			var told []Answer
+			var done map[int]openItem // none when GitHub does not list them: they stay as they were
 			if listed {
+				done, _ = t.listMerged(repo)
 				told = t.readTalk(repo, items, old.Repos[repo], load)
 			} else {
 				items, listed = old.Repos[repo]
@@ -462,6 +476,7 @@ func (t *Team) refreshOpen() {
 			if listed {
 				l.Repos[repo] = items
 			}
+			merged[repo] = done
 			news = append(news, told...)
 		}()
 	}
@@ -472,6 +487,7 @@ func (t *Team) refreshOpen() {
 	for repo := range fresh {
 		l.Held = t.held(l.Held, repo, old.Repos[repo], l.Repos[repo])
 	}
+	t.keepClosed(&l, old, merged)
 	t.writeOpen(l)
 	t.tellAnswers(news)
 	for repo := range fresh {
@@ -529,7 +545,9 @@ func (t *Team) relistOpen(repo string) error {
 	load, _ := reviewLoader(t.Config)
 	news := t.readTalk(repo, items, l.Repos[repo], load)
 	l.Held = t.held(l.Held, repo, l.Repos[repo], items)
+	was := openList{Repos: map[string]map[int]openItem{repo: l.Repos[repo]}, Closed: l.Closed}
 	l.Repos[repo] = items
+	t.keepClosed(&l, was, nil)
 	t.writeOpen(l)
 	t.tellAnswers(news)
 	t.settleQuestions(repo, items, l.Held, since)
@@ -544,32 +562,184 @@ func (t *Team) writeOpen(l openList) {
 	}
 }
 
+// closedAsks is the most closed pull requests and issues GitHub is asked for one by one at a time.
+const closedAsks = 20
+
+// keepClosed makes l's Closed what the open work is still read by: what open pull requests are for
+// and depend on, the pull requests merged for those issues or for an open one, and those merged for
+// no issue that hang together with any of these by what they depend on. It goes by the last list
+// (was) and by the pull requests GitHub lists as merged lately (merged, by repository; nil
+// when it was not asked), and asks for what neither says: one that was open, and unless merged is
+// nil, one that neither names and one that carried the hold_label, which may be off since.
+func (t *Team) keepClosed(l *openList, was openList, merged map[string]map[int]openItem) {
+	known, lately, ask := map[string]openItem{}, map[string]bool{}, map[string]openItem{}
+	isOpen := func(ref string) bool {
+		repo, n, _ := strings.Cut(ref, "#")
+		num, _ := strconv.Atoi(n)
+		_, ok := l.Repos[repo][num]
+		return ok
+	}
+	each := func(repos map[string]map[int]openItem, do func(ref string, it openItem)) {
+		for repo, items := range repos {
+			for n, it := range items {
+				if ref := repo + "#" + strconv.Itoa(n); l.Repos[repo] != nil {
+					do(ref, it)
+				}
+			}
+		}
+	}
+	each(was.Closed, func(ref string, it openItem) { known[ref] = it })
+	each(merged, func(ref string, it openItem) { known[ref], lately[ref] = it, true })
+	wanted, issues, from := map[string]bool{}, map[string]bool{}, []string{}
+	each(l.Repos, func(ref string, it openItem) {
+		if it.PR {
+			from = append(from, ref)
+		} else {
+			issues[ref] = true
+		}
+		for _, i := range it.Issues {
+			wanted[i], issues[i] = true, true
+		}
+		for _, d := range it.Deps {
+			wanted[d] = true
+		}
+	})
+	if merged != nil { // else the human waits for this list, and the rest is asked at the next one
+		for ref := range wanted {
+			if it, ok := known[ref]; !isOpen(ref) && (!ok || t.HoldLabel != "" && hasLabel(it.Labels, t.HoldLabel) && !lately[ref]) {
+				ask[ref] = it
+			}
+		}
+	}
+	each(was.Repos, func(ref string, it openItem) { // after those: what is known of it stays
+		if (it.PR || wanted[ref]) && !isOpen(ref) && !lately[ref] {
+			ask[ref] = it
+		}
+	})
+	n := 0
+	for ref, it := range ask {
+		if n++; n > closedAsks {
+			break // the rest at the next listing
+		}
+		if it, ok := t.closedItem(ref, it); ok {
+			known[ref] = it
+		}
+	}
+
+	keep, linked := map[string]bool{}, map[string][]string{} // linked: by a pull request, those that depend on it and that it depends on
+	link := func(ref string, it openItem) {
+		for _, d := range it.Deps {
+			linked[ref], linked[d] = append(linked[ref], d), append(linked[d], ref)
+		}
+	}
+	each(l.Repos, link)
+	for ref, it := range known {
+		if isOpen(ref) {
+			continue
+		}
+		if link(ref, it); wanted[ref] || !it.Merged.IsZero() && slices.ContainsFunc(it.Issues, func(i string) bool { return issues[i] }) {
+			if keep[ref] = true; it.PR {
+				from = append(from, ref)
+			}
+		}
+	}
+	pr := func(ref string) bool { // whether it is known to be a pull request, not an issue
+		repo, num, _ := strings.Cut(ref, "#")
+		n, _ := strconv.Atoi(num)
+		return l.Repos[repo][n].PR || known[ref].PR
+	}
+	for len(from) > 0 {
+		on := linked[from[0]]
+		from = from[1:]
+		for _, ref := range on {
+			if it := known[ref]; !keep[ref] && !isOpen(ref) && !it.Merged.IsZero() && !slices.ContainsFunc(it.Issues, func(i string) bool { return !pr(i) }) {
+				keep[ref], from = true, append(from, ref)
+			}
+		}
+	}
+	l.Closed = map[string]map[int]openItem{}
+	for repo := range l.Repos {
+		l.Closed[repo] = map[int]openItem{}
+	}
+	for ref := range keep {
+		repo, num, _ := strings.Cut(ref, "#")
+		if n, _ := strconv.Atoi(num); l.Closed[repo] != nil {
+			l.Closed[repo][n] = known[ref]
+		}
+	}
+}
+
+// closedItem is the pull request or issue ref, that was was as the team last knew it, as GitHub has
+// it now; false when it is not closed, or GitHub does not say.
+func (t *Team) closedItem(ref string, was openItem) (openItem, bool) {
+	repo, n, _ := strings.Cut(ref, "#")
+	var now struct {
+		Title  string    `json:"title"`
+		State  string    `json:"state"`
+		Labels []ghLabel `json:"labels"`
+		PR     *struct {
+			MergedAt time.Time `json:"merged_at"`
+		} `json:"pull_request"`
+	}
+	if err := t.gh(context.Background(), &now, "api", "repos/"+repo+"/issues/"+n); err != nil || now.State != "closed" {
+		return was, false
+	}
+	was.Title, was.Labels, was.PR, was.Talk = now.Title, labelNames(now.Labels), now.PR != nil, talk{}
+	if was.PR {
+		was.Merged = now.PR.MergedAt
+	}
+	return was, true
+}
+
+// ghPR is a pull request as gh pr list gives it, by prFields.
+type ghPR struct {
+	Number      int       `json:"number"`
+	Title       string    `json:"title"`
+	HeadRefName string    `json:"headRefName"`
+	BaseRefName string    `json:"baseRefName"`
+	HeadRefOid  string    `json:"headRefOid"`
+	IsCross     bool      `json:"isCrossRepository"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	MergedAt    time.Time `json:"mergedAt"`
+	Body        string    `json:"body"`
+	Labels      []ghLabel `json:"labels"`
+	Additions   int       `json:"additions"`
+	Deletions   int       `json:"deletions"`
+	Files       int       `json:"changedFiles"`
+	IsDraft     bool      `json:"isDraft"`
+	Assignees   []ghLogin `json:"assignees"`
+	Closes      []struct {
+		Number     int `json:"number"`
+		Repository struct {
+			Name  string `json:"name"`
+			Owner struct {
+				Login string `json:"login"`
+			} `json:"owner"`
+		} `json:"repository"`
+	} `json:"closingIssuesReferences"`
+}
+
+const prFields = "number,title,headRefName,baseRefName,headRefOid,isCrossRepository,updatedAt,mergedAt,body,labels,additions,deletions,changedFiles,isDraft,closingIssuesReferences,assignees"
+
+// prItem is p, a pull request of repo, as the list keeps it, for the team of owner.
+func (t *Team) prItem(p ghPR, repo, owner string) openItem {
+	var linked []string
+	for _, c := range p.Closes {
+		linked = append(linked, c.Repository.Owner.Login+"/"+c.Repository.Name+"#"+strconv.Itoa(c.Number))
+	}
+	it := openItem{Title: p.Title, PR: true, Head: p.HeadRefName, Base: p.BaseRefName, Commit: p.HeadRefOid,
+		Issues: t.forIssues(p.Title, p.Body, repo, linked), Labels: labelNames(p.Labels), Updated: p.UpdatedAt, Merged: p.MergedAt,
+		Add: p.Additions, Del: p.Deletions, Files: p.Files, Draft: p.IsDraft, Others: !assignedTo(owner, loginsOf(p.Assignees))}
+	it.Deps, it.Away = t.dependencies(p.Body, repo)
+	if p.IsCross { // a fork's branch: one here with the same name, such as main, is another branch
+		it.Head = ""
+	}
+	return it
+}
+
 // listOpen is one repository's open pull requests and issues.
 func (t *Team) listOpen(repo string) (map[int]openItem, error) {
-	var prs []struct {
-		Number      int       `json:"number"`
-		Title       string    `json:"title"`
-		HeadRefName string    `json:"headRefName"`
-		BaseRefName string    `json:"baseRefName"`
-		HeadRefOid  string    `json:"headRefOid"`
-		UpdatedAt   time.Time `json:"updatedAt"`
-		Body        string    `json:"body"`
-		Labels      []ghLabel `json:"labels"`
-		Additions   int       `json:"additions"`
-		Deletions   int       `json:"deletions"`
-		Files       int       `json:"changedFiles"`
-		IsDraft     bool      `json:"isDraft"`
-		Assignees   []ghLogin `json:"assignees"`
-		Closes      []struct {
-			Number     int `json:"number"`
-			Repository struct {
-				Name  string `json:"name"`
-				Owner struct {
-					Login string `json:"login"`
-				} `json:"owner"`
-			} `json:"repository"`
-		} `json:"closingIssuesReferences"`
-	}
+	var prs []ghPR
 	var issues []struct {
 		Number    int       `json:"number"`
 		Title     string    `json:"title"`
@@ -582,33 +752,45 @@ func (t *Team) listOpen(repo string) (map[int]openItem, error) {
 		return nil, err
 	}
 	ctx := context.Background()
-	if err := t.gh(ctx, &prs, "pr", "list", "-R", repo, "--state", "open", "--limit", strconv.Itoa(openLimit), "--json", "number,title,headRefName,baseRefName,headRefOid,updatedAt,body,labels,additions,deletions,changedFiles,isDraft,closingIssuesReferences,assignees"); err != nil {
+	if err := t.gh(ctx, &prs, "pr", "list", "-R", repo, "--state", "open", "--limit", strconv.Itoa(openLimit), "--json", prFields); err != nil {
 		return nil, err
 	}
 	if err := t.gh(ctx, &issues, "issue", "list", "-R", repo, "--state", "open", "--limit", strconv.Itoa(openLimit), "--json", "number,title,labels,createdAt,assignees"); err != nil {
 		return nil, err
 	}
-	names := func(ls []ghLabel) []string {
-		var out []string
-		for _, l := range ls {
-			out = append(out, l.Name)
-		}
-		return out
+	items := map[int]openItem{}
+	for _, p := range prs {
+		items[p.Number] = t.prItem(p, repo, owner)
+	}
+	for _, i := range issues {
+		items[i.Number] = openItem{Title: i.Title, Labels: labelNames(i.Labels), Created: i.CreatedAt, Others: !assignedTo(owner, loginsOf(i.Assignees))}
+	}
+	return items, nil
+}
+
+// listMerged is one repository's latest mergedLimit merged pull requests.
+func (t *Team) listMerged(repo string) (map[int]openItem, error) {
+	owner, err := t.owner()
+	if err != nil {
+		return nil, err
+	}
+	var prs []ghPR
+	if err := t.gh(context.Background(), &prs, "pr", "list", "-R", repo, "--state", "merged", "--limit", strconv.Itoa(mergedLimit), "--json", prFields); err != nil {
+		return nil, err
 	}
 	items := map[int]openItem{}
 	for _, p := range prs {
-		var linked []string
-		for _, c := range p.Closes {
-			linked = append(linked, c.Repository.Owner.Login+"/"+c.Repository.Name+"#"+strconv.Itoa(c.Number))
-		}
-		items[p.Number] = openItem{Title: p.Title, PR: true, Head: p.HeadRefName, Base: p.BaseRefName, Deps: t.dependencies(p.Body, repo), Commit: p.HeadRefOid,
-			Issues: t.forIssues(p.Title, p.Body, repo, linked), Labels: names(p.Labels), Updated: p.UpdatedAt,
-			Add: p.Additions, Del: p.Deletions, Files: p.Files, Draft: p.IsDraft, Others: !assignedTo(owner, loginsOf(p.Assignees))}
-	}
-	for _, i := range issues {
-		items[i.Number] = openItem{Title: i.Title, Labels: names(i.Labels), Created: i.CreatedAt, Others: !assignedTo(owner, loginsOf(i.Assignees))}
+		items[p.Number] = t.prItem(p, repo, owner)
 	}
 	return items, nil
+}
+
+func labelNames(ls []ghLabel) []string {
+	var out []string
+	for _, l := range ls {
+		out = append(out, l.Name)
+	}
+	return out
 }
 
 type ghLabel struct {
@@ -619,13 +801,16 @@ type ghLabel struct {
 // Markdown link is read by where it leads, not by its text.
 var (
 	issueMention = regexp.MustCompile(`github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/(\d+)|((?:[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)?#\d+)`)
+	closingWord  = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+((?:[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)?#\d+)`)
 	markdownLink = regexp.MustCompile(`\[[^\]]*\]\(([^)\s]*)\)`)
 )
 
-// forIssues are the issues a pull request in repo is for, as owner/name#n: those GitHub links to
-// it (linked: its description's "Fixes #n", or linked by hand), then those its title or the first
-// line of its description names ("Part of #n"). One in no repository of the team is left out; one
-// that turns out to be a pull request, where they are read.
+// forIssues are the issues a pull request in repo is for, as owner/name#n: those GitHub links to it
+// (linked: its description's "Fixes #n", or linked by hand), those its description says it fixes,
+// as GitHub links none to one that is not for the default branch, such as a stacked one, then those
+// its title or the first line of its description names ("Part of #n"), but for a "Depends on" line.
+// One in no repository of the team is left out; one that turns out to be a pull request, where they
+// are read.
 func (t *Team) forIssues(title, body, repo string, linked []string) []string {
 	var out []string
 	add := func(ref, in string) {
@@ -636,7 +821,11 @@ func (t *Team) forIssues(title, body, repo string, linked []string) []string {
 	for _, ref := range linked {
 		add(ref, "")
 	}
+	for _, m := range closingWord.FindAllStringSubmatch(body, -1) {
+		add(m[1], repo)
+	}
 	first, _, _ := strings.Cut(strings.TrimSpace(body), "\n")
+	first = dependsOn.ReplaceAllString(first, "")
 	for _, m := range issueMention.FindAllStringSubmatch(markdownLink.ReplaceAllString(title+"\n"+first, "$1"), -1) {
 		if m[1] != "" {
 			add(m[1]+"#"+m[2], "")

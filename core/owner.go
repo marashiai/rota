@@ -18,7 +18,7 @@ import (
 // owner, and only then. The agents assign what they open to the owner; the person hands one to
 // their team by assigning it to themselves, and to a colleague's by assigning it to them. What is
 // assigned to no one, or only to others, a team reads and never changes: its lists, its triggers
-// and its notes leave it out, rota merge and rota delete-branch refuse it, and the guard on the
+// and its notes leave it out, but for the Reviews tab, which marks it so, rota merge and rota delete-branch refuse it, and the guard on the
 // agents' gh, git and gloss refuses their changes to it (guard.go). One that is taken from a team
 // while it works on it waits, as it is, until it is assigned to the owner again.
 

@@ -122,11 +122,15 @@ type apiMail struct {
 	Lists   map[string]core.ListFilter `json:"lists"`   // what narrows Reviews and Issues, kept until the human changes it
 	Filters map[string]core.MailFilter `json:"filters"` // what narrows each folder of the mail, kept until the human changes it
 	Threads []apiThread                `json:"threads"`
-	Members []core.Member              `json:"members"`
-	Repos   []core.RepoLabel           `json:"repos"`
-	Prefs   core.MailPrefs             `json:"prefs"`
-	Top     apiTop                     `json:"top"`
-	Now     time.Time                  `json:"now,omitzero"`
+	// What Reviews lists: the requests under way, each with its pull requests, and which of them
+	// wait for the human.
+	Requests []core.Request   `json:"requests"`
+	ForYou   string           `json:"for_you"`
+	Members  []core.Member    `json:"members"`
+	Repos    []core.RepoLabel `json:"repos"`
+	Prefs    core.MailPrefs   `json:"prefs"`
+	Top      apiTop           `json:"top"`
+	Now      time.Time        `json:"now,omitzero"`
 }
 
 // pushJSON is what a device needs to hear of the team: the team's VAPID key, and the HTTPS
@@ -158,7 +162,8 @@ func (s *site) mail(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	m := t.Mail(now)
 	h := headerOf(t)
-	out := apiMail{Members: m.Members, Repos: m.Repos, Prefs: m.Prefs, Threads: []apiThread{}, Filters: m.Filters,
+	requests := t.Requests(now)
+	out := apiMail{Requests: append([]core.Request{}, requests...), ForYou: core.ForYouText(requests), Members: m.Members, Repos: m.Repos, Prefs: m.Prefs, Threads: []apiThread{}, Filters: m.Filters,
 		Lists: map[string]core.ListFilter{"reviews": t.ListFilter(core.ReviewsTab), "issues": t.ListFilter(core.IssuesTab)},
 		Top:   apiTop{h.State, h.Dot, h.Title, h.Budget, h.Fill}}
 	for _, th := range m.Threads {

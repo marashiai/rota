@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,8 +143,8 @@ func TestTheConsoleShowsEveryPage(t *testing.T) {
 func TestTheConsoleReviewsNarrow(t *testing.T) {
 	c, root := newTestConsole(t)
 	write(t, filepath.Join(root, ".open.json"), `{"time":"`+time.Now().Format(time.RFC3339)+`","repos":{`+
-		`"o/app":{"1":{"title":"app one","pr":true,"labels":["rota:approved"]},"2":{"title":"app two","pr":true,"labels":["rota:leave-alone"]}},`+
-		`"o/web":{"3":{"title":"web three","pr":true,"labels":["rota:approved"]}}}}`)
+		`"o/app":{"1":{"title":"App one","pr":true,"labels":["rota:approved"]},"2":{"title":"App two","pr":true,"labels":["rota:leave-alone"]}},`+
+		`"o/web":{"3":{"title":"Web three","pr":true,"labels":["rota:approved"]}}}}`)
 	c.handle(key{r: '3'})
 	shows := func(keys string, wants, not []string) {
 		t.Helper()
@@ -160,27 +161,27 @@ func TestTheConsoleReviewsNarrow(t *testing.T) {
 			}
 		}
 	}
-	shows("", []string{"Pull requests  3", "app one", "web three", "r repository", "m state"}, nil)
-	shows("r", []string{"Pull requests · app  2", "app one", "app two"}, []string{"web three"})
-	shows("m", []string{"Pull requests · app · ✅  1", "app one"}, []string{"app two", "web three"})
-	shows("r", []string{"Pull requests · web · ✅  1", "web three"}, []string{"app one"})
-	shows("m", []string{"No open pull request matches web and ✋; r, m and L"}, []string{"web three"})
-	shows("m", []string{"Pull requests · web  1", "web three"}, nil)
+	shows("", []string{"Pull requests  3", "App one", "Web three", "r repository", "m state"}, nil)
+	shows("r", []string{"Pull requests · app  2", "App one", "App two"}, []string{"Web three"})
+	shows("m", []string{"Pull requests · app · ✅  1", "App one"}, []string{"App two", "Web three"})
+	shows("r", []string{"Pull requests · web · ✅  1", "Web three"}, []string{"App one"})
+	shows("m", []string{"No open pull request matches web and ✋; r, m and L"}, []string{"Web three"})
+	shows("m", []string{"Pull requests · web  1", "Web three"}, nil)
 	if f := c.t.ListFilter(core.ReviewsTab); f.Repo != "o/web" || f.Mark != "" {
 		t.Fatalf("the choice is not kept for the pages and the next console: %+v", f)
 	}
-	shows("r", []string{"Pull requests  3", "app one", "app two", "web three"}, nil)
+	shows("r", []string{"Pull requests  3", "App one", "App two", "Web three"}, nil)
 
 	// a choice made in the pages, or kept from an earlier console, narrows the list
 	if err := c.t.SetListFilter(core.ReviewsTab, core.ListFilter{Repo: "o/app", Mark: "✅"}); err != nil {
 		t.Fatal(err)
 	}
 	c.pages[2].(*browser).loaded = time.Time{} // as when it reads the list again, every 2 seconds
-	shows("", []string{"Pull requests · app · ✅  1", "app one"}, []string{"app two", "web three"})
+	shows("", []string{"Pull requests · app · ✅  1", "App one"}, []string{"App two", "Web three"})
 	if err := c.t.SetListFilter(core.ReviewsTab, core.ListFilter{Repo: "o/web"}); err != nil { // chosen in the pages, the list not read again yet
 		t.Fatal(err)
 	}
-	shows("m", []string{"Pull requests · web · ✅  1", "web three"}, []string{"app one"})
+	shows("m", []string{"Pull requests · web · ✅  1", "Web three"}, []string{"App one"})
 	if f := c.t.ListFilter(core.ReviewsTab); f.Repo != "o/web" || f.Mark != "✅" {
 		t.Fatalf("m changed the state of a list the pages narrowed since: %+v", f)
 	}
@@ -192,7 +193,7 @@ func TestTheConsoleReviewsNarrow(t *testing.T) {
 	c.apply(loaded{t: tm, st: tm.Status(time.Now())})
 	c.w, c.h = 120, 40
 	c.handle(key{r: '3'})
-	shows("", []string{"Pull requests · app · ✅  1", "app one"}, []string{"app two", "web three"})
+	shows("", []string{"Pull requests · app · ✅  1", "App one"}, []string{"App two", "Web three"})
 }
 
 // L ticks labels: the Reviews tab keeps the pull requests that carry every one, on themselves or
@@ -200,7 +201,7 @@ func TestTheConsoleReviewsNarrow(t *testing.T) {
 func TestTheConsoleReviewsNarrowByLabels(t *testing.T) {
 	c, root := newTestConsole(t)
 	write(t, filepath.Join(root, ".open.json"), `{"time":"`+time.Now().Format(time.RFC3339)+`","repos":{`+
-		`"o/app":{"1":{"title":"app one","pr":true,"issues":["o/app#10"]},"2":{"title":"app two","pr":true,"labels":["P1"]},`+
+		`"o/app":{"1":{"title":"App one","pr":true,"issues":["o/app#10"]},"2":{"title":"App two","pr":true,"labels":["P1"]},`+
 		`"10":{"title":"ten","labels":["P1","security"]}}}}`)
 	c.handle(key{r: '3'})
 	shows := func(wants, not []string) {
@@ -223,32 +224,32 @@ func TestTheConsoleReviewsNarrowByLabels(t *testing.T) {
 	typeText(c, " ")
 	shows([]string{"☑ P1 (2)", "☐ security (1)"}, nil)
 	press(c, "enter")
-	shows([]string{"Pull requests · P1  2", "app one", "app two"}, []string{"Show those with every label"})
+	shows([]string{"Pull requests · P1  2", "App one", "App two"}, []string{"Show those with every label"})
 	typeText(c, "L")
 	shows([]string{"☑ P1 (2)", "☐ security (1)"}, nil)
 	typeText(c, "j ")
 	press(c, "enter")
-	shows([]string{"Pull requests · P1 · security  1", "app one"}, []string{"app two"})
+	shows([]string{"Pull requests · P1 · security  1", "App one"}, []string{"App two"})
 	typeText(c, "L ")
 	press(c, "esc")
-	shows([]string{"Pull requests · P1 · security  1"}, []string{"app two"}) // esc changes nothing
+	shows([]string{"Pull requests · P1 · security  1"}, []string{"App two"}) // esc changes nothing
 	// space unticks P1, then j and space untick security
 	typeText(c, "L j ")
 	press(c, "enter")
-	shows([]string{"Pull requests  2", "app one", "app two"}, nil)
+	shows([]string{"Pull requests  2", "App one", "App two"}, nil)
 
 	// A label is one, whatever its case: P1 ticked is the p1 of a repository that spells it so.
 	write(t, filepath.Join(root, ".open.json"), `{"time":"`+time.Now().Format(time.RFC3339)+`","repos":{`+
-		`"o/app":{"2":{"title":"app two","pr":true,"labels":["P1"]}},"o/web":{"3":{"title":"web three","pr":true,"labels":["p1"]}}}}`)
+		`"o/app":{"2":{"title":"App two","pr":true,"labels":["P1"]}},"o/web":{"3":{"title":"Web three","pr":true,"labels":["p1"]}}}}`)
 	typeText(c, "L ")
 	press(c, "enter")
 	typeText(c, "rr")
-	shows([]string{"Pull requests · web · P1  1", "web three"}, []string{"app two"})
+	shows([]string{"Pull requests · web · P1  1", "Web three"}, []string{"App two"})
 	typeText(c, "L")
 	shows([]string{"☑ p1 (1)"}, []string{"(0)"})
 	typeText(c, " ")
 	press(c, "enter")
-	shows([]string{"Pull requests · web  1", "web three"}, nil)
+	shows([]string{"Pull requests · web  1", "Web three"}, nil)
 }
 
 func TestTheConsoleChangesTheTeam(t *testing.T) {
@@ -861,4 +862,65 @@ func organizerAnswers(t *testing.T, root string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(stop)
+}
+
+// The Reviews tab draws each request with its pull requests as a tree under it, in columns, starts
+// at the one to review now, goes past the blank lines between them, and at any size draws lines as
+// wide as the screen; ⏎ reviews an open one of the team's, and opens the rest on GitHub.
+func TestTheConsoleDrawsTheRequests(t *testing.T) {
+	c, root := newTestConsole(t)
+	merged := `"merged":"` + time.Now().Format(time.RFC3339) + `"`
+	write(t, filepath.Join(root, ".open.json"), `{"time":"`+time.Now().Format(time.RFC3339)+`","repos":{"o/app":{`+
+		`"10":{"title":"Move the reports"},"20":{"title":"`+strings.Repeat("A long title, ", 20)+`"},`+
+		`"2":{"title":"sign-in","pr":true,"issues":["o/app#10"]},`+
+		`"3":{"title":"say how","pr":true,"issues":["o/app#10"],"deps":["o/app#2"],"draft":true},`+
+		`"4":{"title":"remove the old","pr":true,"issues":["o/app#10"],"draft":true},`+
+		`"5":{"title":"`+strings.Repeat("one more word ", 20)+`","pr":true,"issues":["o/app#20"],"draft":true},`+
+		`"6":{"title":"of a colleague","pr":true,"others":true}}},`+
+		`"closed":{"o/app":{"1":{"title":"add the account","pr":true,"issues":["o/app#10"],`+merged+`}}}}`)
+	c.w = 140
+	c.handle(key{r: '3'})
+	got := screen(c)
+	for _, want := range []string{"Pull requests  5 · For you: app#2", "  Move the reports  ", "app#10  1 of 4 done · 1 waits for you",
+		"├ ✓  Add the account", "merged today", "▌ ├ 👀 Sign-in", "review it now", "│ └ ⏸  Say how", "after app#2 · a draft", "└ 🔧 Remove the old", "0 of 1 done",
+		"Outside the team", "└ 👤 Of a colleague", "── o/app#2  ⏎ or v reviews it", "For: app#10 Move the reports"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("it should show %q:\n%s", want, got)
+		}
+	}
+	step := core.Step{Title: "Approved", Says: "merge it yourself", Marks: []core.Mark{{Emoji: "✅", Name: core.ApprovedLabel, Text: "the team merges it"}, {Emoji: "🚀", Text: "a rollout"}}}
+	if text := reviewText(core.ReviewQueue{}, nil, step); strings.Contains(text, "the team merges it") || !strings.Contains(text, "🚀 a rollout") {
+		t.Fatalf("who merges it is said once: %s", text)
+	}
+	var opened []string
+	startBrowser = func(url string) error { opened = append(opened, url); return nil }
+	press(c, "up") // the merged one
+	press(c, "enter")
+	press(c, "home") // the request
+	press(c, "enter")
+	press(c, "end") // the colleague's
+	press(c, "enter")
+	want := []string{"https://github.com/o/app/pull/1", "https://github.com/o/app/issues/10", "https://github.com/o/app/pull/6"}
+	if !slices.Equal(opened, want) {
+		t.Fatalf("opened on GitHub: %q", opened)
+	}
+	b := c.pages[tabReviews].(*browser)
+	for i := range b.list {
+		if press(c, "up"); b.list[b.sel].id == "" {
+			t.Fatalf("a blank line is selected, %d up", i)
+		}
+	}
+	if b.sel != 0 {
+		t.Fatalf("up leads to the first line: %d", b.sel)
+	}
+	for _, size := range [][2]int{{50, 12}, {80, 24}, {233, 70}} {
+		c.w, c.h = size[0], size[1]
+		for _, b.focus = range []bool{false, true} {
+			for _, l := range c.frame().lines() {
+				if w := width(l); w != c.w {
+					t.Fatalf("%dx%d: a line is %d wide: %q", c.w, c.h, w, l)
+				}
+			}
+		}
+	}
 }

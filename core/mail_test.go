@@ -88,7 +88,7 @@ func TestTheMailHoldsWhatWaitsAndWhatHappened(t *testing.T) {
 		strings.Join(one.Why, ",") != "🔥 high,🚀 needs rollout" {
 		t.Fatalf("a pull request ready for review: %+v %+v", one, one.PR)
 	}
-	if six := threadOf(t, m, "pr:o/shop-creator#6"); len(six.PR.Waits) != 1 || six.PR.Waits[0] != "shop-creator#1" || six.PR.Depth != 1 {
+	if six := threadOf(t, m, "pr:o/shop-creator#6"); len(six.PR.Waits) != 1 || six.PR.Waits[0] != "shop-creator#1" {
 		t.Fatalf("a stacked pull request waits for the one under it, by its name: %+v", six.PR)
 	}
 	five := threadOf(t, m, "pr:o/shop-creator#5")

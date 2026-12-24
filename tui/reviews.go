@@ -15,19 +15,23 @@ import (
 	glosstui "rota/gloss/tui"
 )
 
-// reviewsPage lists the team's open pull requests in the order to review them, each indented
-// under the one it waits for; ⏎ or v reviews one in gloss, which takes the
-// terminal until it is quit. r and m narrow the list to a repository and to a mark, in turn, and
+// reviewsPage lists the team's requests (core.Requests), those to review first, each with its
+// pull requests as a tree and where each stands; ⏎ or v reviews one in gloss, which takes the
+// terminal until it is quit, and opens an issue, or a pull request that is merged or not the
+// team's, on GitHub. r and m narrow the list to a repository and to a mark, in turn, and
 // L to the pull requests that carry every label ticked, on themselves or on an open issue they
 // are for. What narrows it is kept until the human changes it, and the pages share it.
 func reviewsPage() *browser {
 	const name, empty = "Pull requests", "No open pull requests, as GitHub last listed them."
+	var q core.ReviewQueue // as the list was last made
+	var heads map[string]core.Request
+	var steps map[string]core.Step
 	var repo, mark core.Filter // what narrows the list; Value "" for all
 	var labels []string
 	var kept core.ListFilter // as last read or chosen
 	var b *browser
 	narrowed := func(b *browser) { // the list again from the top, its name saying what narrows it
-		b.name, b.empty, b.loaded, b.sel, b.focus = name, empty, time.Time{}, 0, false
+		b.name, b.empty, b.loaded, b.list, b.focus = name, empty, time.Time{}, nil, false
 		var by []string
 		for _, s := range append([]string{repo.Label, mark.Value}, labels...) { // a mark by its emoji: the count stays in view
 			if s != "" {
@@ -66,45 +70,71 @@ func reviewsPage() *browser {
 			c.say("what narrows the list is not kept: "+err.Error(), true)
 		}
 	}
-	b = &browser{name: name, empty: empty,
+	b = &browser{name: name, empty: empty, wide: true,
 		items: func(c *console) []item {
 			sync(c)
+			q, heads, steps = c.t.ReviewQueue(), map[string]core.Request{}, map[string]core.Step{}
+			all := c.t.Requests(time.Now())
+			b.start = ""
 			var out []item
-			for _, pr := range c.t.ReviewQueue().Only(repo.Value, mark.Value, labels...).PRs {
-				i := strings.LastIndex(pr.Name, "#")
-				label := pr.Name[:i] + sty(c.pal.Muted(), pr.Name[i:]) + " " + pr.Title
-				for j := len(pr.Marks) - 1; j >= 0; j-- {
-					label = pr.Marks[j].Emoji + " " + label
+			n := 0 // the open ones shown
+			for i, r := range core.OnlySteps(all, kept) {
+				if i > 0 {
+					out = append(out, item{})
 				}
-				if pr.Depth > 0 {
-					label = strings.Repeat("  ", pr.Depth-1) + sty(c.pal.Muted(), "└ ") + label
+				head := "request:" + r.Title + r.Ref
+				heads[head] = r
+				out = append(out, item{id: head, label: or(r.Title, r.Name), st: bold, ref: c.refCell(r.Name), says: r.Says})
+				if r.Earlier > 0 {
+					id := "earlier:" + r.Ref
+					heads[id] = r
+					out = append(out, item{id: id, tree: sty(c.pal.Rule(), "├ ") + sty(c.pal.Muted(), "✓  "), label: strconv.Itoa(r.Earlier) + " merged before these", st: c.pal.Muted()})
 				}
-				out = append(out, item{pr.Ref(), label})
+				shown := r.Steps[r.Earlier:]
+				for j, s := range shown {
+					steps[s.Ref] = s
+					it := item{id: s.Ref, label: s.Title, ref: c.refCell(s.Name), says: s.Says}
+					tree, under := branches(shown, j)
+					switch s.State {
+					case core.StepYours:
+						it.saysSt = c.pal.Head()
+					case core.StepDone, core.StepOthers:
+						it.st, it.saysSt = c.pal.Muted(), c.pal.Muted()
+					}
+					it.tree, it.under = sty(c.pal.Rule(), tree)+sty(it.st, s.Glyph)+strings.Repeat(" ", 3-width(s.Glyph)), sty(c.pal.Rule(), under)
+					if s.State != core.StepDone {
+						if n++; s.Turn == 1 || b.start == "" {
+							b.start = s.Ref
+						}
+					}
+					out = append(out, it)
+				}
 			}
+			b.count = strconv.Itoa(n) + " · " + core.ForYouText(all)
 			return out
 		},
-		title: func(c *console, id string) string { return id + sty(c.pal.Muted(), "  ⏎ or v reviews it") },
-		doc: func(c *console, id string, w int) doc {
-			q := c.t.ReviewQueue()
-			var pr core.OpenPR
-			for _, p := range q.PRs {
-				if p.Ref() == id {
-					pr = p
+		title: func(c *console, id string) string {
+			does := "  ⏎ or v reviews it"
+			if s, ok := steps[id]; ok && onGitHub(s) {
+				does = "  ⏎ or v opens it on GitHub"
+			} else if r, ok := heads[id]; ok {
+				if id, does = r.Ref, "  ⏎ or v opens it on GitHub"; id == "" {
+					id, does = r.Title, ""
 				}
 			}
-			text := "# " + pr.Title + "\n\n"
-			for _, m := range pr.Marks {
-				text += m.Emoji + " " + m.Text + "\n\n"
+			return id + sty(c.pal.Muted(), does)
+		},
+		doc: func(c *console, id string, w int) doc {
+			var text string
+			if r, ok := heads[id]; ok {
+				text = "# " + or(r.Title, r.Name) + "\n\n" + r.Says + "\n\n"
+				for _, s := range r.Steps {
+					text += "- " + s.Glyph + " " + s.Title + " (" + s.Name + "): " + s.Says + "\n"
+				}
+				text += "\n" + r.URL()
+			} else {
+				text = reviewText(q, heads, steps[id])
 			}
-			if pr.Why != "" {
-				text += "**Why here:** " + pr.Why + "\n\n"
-			}
-			if len(pr.Waits) > 0 {
-				text += "**Waits for:** " + strings.Join(pr.Waits, ", ") + "\n\n"
-			}
-			text += core.QueueText(q) + "\n\n**⏎** or **v** reviews it commit by commit, with notes beside the code.\n\n" +
-				"Your notes stay drafts on GitHub, seen only by you, until you send them (**S** in the review); " +
-				"then the agent that wrote the pull request is told, and answers there."
 			return doc{key: id + strconv.Itoa(w) + c.pal.name + text, build: func() ([]string, []int) { return c.pal.markdown(text, w) }}
 		},
 		own: func(c *console, b *browser, k key) bool {
@@ -150,12 +180,79 @@ func reviewsPage() *browser {
 			if len(b.list) == 0 || !(k.r == 'v' || k.name == "enter" && !b.focus) {
 				return false
 			}
-			c.review(b.list[b.sel].id)
+			id := b.list[b.sel].id
+			s, isStep := steps[id]
+			switch r := heads[id]; {
+			case isStep && onGitHub(s):
+				openURL(c, s.URL())
+			case isStep:
+				c.review(id)
+			case r.Ref != "":
+				openURL(c, r.URL())
+			}
 			return true
 		},
 		ownHints: []hint{{"⏎ v", "review"}, {"r", "repository"}, {"m", "state"}, {"L", "labels"}},
 	}
 	return b
+}
+
+// onGitHub says whether a step is read on GitHub: there is nothing to review in one that is merged
+// or not the team's.
+func onGitHub(s core.Step) bool { return s.State == core.StepDone || s.State == core.StepOthers }
+
+// reviewText is a step as the reader shows it: what it is for, where it stands, and how to review it.
+func reviewText(q core.ReviewQueue, heads map[string]core.Request, s core.Step) string {
+	text := "# " + s.Title + "\n\n"
+	for _, r := range heads {
+		if r.Ref != "" && slices.ContainsFunc(r.Steps, func(x core.Step) bool { return x.Ref == s.Ref }) {
+			text += "**For:** " + r.Name + " " + r.Title + "\n\n"
+			break
+		}
+	}
+	text += "**Now:** " + s.Says + "\n\n"
+	if onGitHub(s) {
+		return text + s.URL()
+	}
+	for _, m := range s.Marks {
+		if m.Name != core.ApprovedLabel { // who merges it is said above
+			text += m.Emoji + " " + m.Text + "\n\n"
+		}
+	}
+	for _, p := range q.PRs {
+		if p.Ref() == s.Ref && p.Why != "" {
+			text += "**Why here:** " + p.Why + "\n\n"
+		}
+	}
+	return text + core.QueueText(q) + "\n\n**⏎** or **v** reviews it commit by commit, with notes beside the code.\n\n" +
+		"Your notes stay drafts on GitHub, seen only by you, until you send them (**S** in the review); " +
+		"then the agent that wrote the pull request is told, and answers there."
+}
+
+// branches are the lines that hang step i of a request's under the ones above it, before its glyph,
+// and those that go on beside what its title and what it says wrap to.
+func branches(steps []core.Step, i int) (tree, under string) {
+	more := func(depth int) bool { // whether another step at depth follows, under the same one
+		for _, s := range steps[i+1:] {
+			if s.Depth <= depth {
+				return s.Depth == depth
+			}
+		}
+		return false
+	}
+	for d := 0; d < steps[i].Depth; d++ {
+		tree += map[bool]string{true: "│ ", false: "  "}[more(d)]
+	}
+	at := steps[i].Depth
+	under = tree + map[bool]string{true: "│ ", false: "  "}[more(at)] +
+		map[bool]string{true: "│  ", false: "   "}[i+1 < len(steps) && steps[i+1].Depth > at] // to the one under it
+	return tree + map[bool]string{true: "├ ", false: "└ "}[more(at)], under
+}
+
+// refCell is a pull request's or an issue's name as a list shows it, its number muted.
+func (c *console) refCell(name string) string {
+	i := max(0, strings.LastIndex(name, "#"))
+	return name[:i] + sty(c.pal.Muted(), name[i:])
 }
 
 // nextFilter is the choice after cur, and after the last none: the whole list.
